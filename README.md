@@ -65,7 +65,7 @@ order, with later files overriding earlier files:
 uv run remind_mfa --config default --config local --model all
 ```
 
-Here, `local` stands for a configuration file `config/local.toml` that you create yourself. 
+Here, `local` stands for a configuration file `config/local.toml` that you create yourself.
 
 See the
 [configuration documentation](docs/config.md) for the file layout and merge rules.
