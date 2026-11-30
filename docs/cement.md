@@ -7,7 +7,7 @@ The cement model builds on the common framework described in [Methodology](metho
 The cement MFA is shown in the flowchart below. Production covers not only cement, but also explicitly represents clinker and end-use products. As clinker is the most carbon-intensive material in the value chain, material transformation coefficients such as the clinker-to-cement ratio represent key levers of circular economy interventions. Circular flow modelling reflects the limited recyclability of cement: reuse of concrete elements is represented, while down- and recycling into aggregates and fines is out of scope and, in the latter case, implicitly assumed to play a role in reducing the clinker ratio.
 
 ![Flowchart of the prospective cement MFA system](img/cement_layout.png)
-*Flowchart of the prospective cement MFA system, without the optional modules described [below](#optional-modules-under-development). Dimensions are given in brackets at the flows. Source: Supplementary Information to [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
+*Flowchart of the prospective cement MFA system, without the optional modules described [below](#optional-modules). Dimensions are given in brackets at the flows. Source: Supplementary Information to [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Dimensions
 
@@ -35,9 +35,9 @@ The in-use stock model is based on regionally differentiated data for both lifet
 
 Trade is explicitly represented for clinker and cement using data from BACI [@CEPII2010-23], while end-use products are treated as non-tradable, reflecting their fixed location. Both trades are extrapolated with the common method described in [Trade](methodology.md#trade). Historical trade is balanced to global imports. Historical net exports of cement are limited to domestic supply, and historical net imports of clinker are limited to domestic demand.
 
-## Optional modules (under development)
+## Optional modules
 
-Two further modules of the cement model are still under development. They are deactivated by default, are not part of the standard results, and their methods and data may change. The definition tables and scenario parameters below only describe the core model.
+Two further modules of the cement model are not part of the standard mode. They are deactivated by default and are not included in the standard results. The definition tables and scenario parameters below only describe the standard mode.
 
 ### Carbonation
 
