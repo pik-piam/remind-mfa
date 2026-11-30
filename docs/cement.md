@@ -4,9 +4,10 @@ The cement model builds on the common framework described in [Methodology](metho
 
 ## Overview
 
-The cement MFA is shown in panel c) of [Figure 3](methodology.md#material-model-layouts). Production covers not only cement, but also explicitly represents clinker and end-use products. As clinker is the most carbon-intensive material in the value chain, material transformation coefficients such as the clinker-to-cement ratio represent key levers of circular economy interventions. Circular flow modelling reflects the limited recyclability of cement: reuse of concrete elements is represented, while down- and recycling into aggregates and fines is out of scope and, in the latter case, implicitly assumed to play a role in reducing the clinker ratio.
+The cement MFA is shown in the flowchart below. Production covers not only cement, but also explicitly represents clinker and end-use products. As clinker is the most carbon-intensive material in the value chain, material transformation coefficients such as the clinker-to-cement ratio represent key levers of circular economy interventions. Circular flow modelling reflects the limited recyclability of cement: reuse of concrete elements is represented, while down- and recycling into aggregates and fines is out of scope and, in the latter case, implicitly assumed to play a role in reducing the clinker ratio.
 
-The layout of the cement MFA is shown in panel c) of [Figure 3 on the methodology page](methodology.md#material-model-layouts).
+![Flowchart of the prospective cement MFA system](img/cement_layout.png)
+*Flowchart of the prospective cement MFA system, without the optional modules described [below](#optional-modules-under-development). Dimensions are given in brackets at the flows. Source: Supplementary Information to [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Dimensions
 

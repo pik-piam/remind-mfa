@@ -4,9 +4,10 @@ The plastics model builds on the common framework described in [Methodology](met
 
 ## Overview
 
-The plastics MFA is shown in panel a) of [Figure 3](methodology.md#material-model-layouts). It covers the whole life cycle of plastics, from feedstock supply and polymerization through manufacturing and use to end-of-life. The representation of multiple feedstock sources (fossil, bio-based, recycled, and synthetically produced from direct air capture) enables embedded carbon emission balancing: carbon flows, including atmospheric carbon, are tracked consistently across the system to ensure carbon-cycle balancing. Circular flows include reuse, mechanical and chemical recycling alongside the non-circular end-of-life pathways incineration, landfilling, and mismanagement.
+The plastics MFA is shown in the flowchart below. It covers the whole life cycle of plastics, from feedstock supply and polymerization through manufacturing and use to end-of-life. The representation of multiple feedstock sources (fossil, bio-based, recycled, and synthetically produced from direct air capture) enables embedded carbon emission balancing: carbon flows, including atmospheric carbon, are tracked consistently across the system to ensure carbon-cycle balancing. Circular flows include reuse, mechanical and chemical recycling alongside the non-circular end-of-life pathways incineration, landfilling, and mismanagement.
 
-The layout of the plastics MFA is shown in panel a) of [Figure 3 on the methodology page](methodology.md#material-model-layouts).
+![Flowchart of the prospective plastics MFA system](img/plastics_layout.png)
+*Flowchart of the prospective plastics MFA system. Dimensions are given in brackets at the flows. Source: Supplementary Information to [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Dimensions
 
