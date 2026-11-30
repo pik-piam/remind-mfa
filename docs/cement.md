@@ -34,6 +34,31 @@ The in-use stock model is based on regionally differentiated data for both lifet
 
 Trade is explicitly represented for clinker and cement using data from BACI [@CEPII2010-23], while end-use products are treated as non-tradable, reflecting their fixed location. Both trades are extrapolated with the common method described in [Trade](methodology.md#trade). Historical trade is balanced to global imports. Historical net exports of cement are limited to domestic supply, and historical net imports of clinker are limited to domestic demand.
 
+## Optional modules (under development)
+
+Two further modules of the cement model are still under development. They are deactivated by default, are not part of the standard results, and their methods and data may change. The definition tables and scenario parameters below only describe the core model.
+
+### Carbonation
+
+The carbonation module accounts for process CO₂ emissions from the calcination of clinker (including cement kiln dust) and for the CO₂ that is taken up by cement products again through carbonation. Uptake is tracked for construction waste, in-use stocks (including reused products) and end-of-life waste. It adds the atmosphere and the carbonated CO₂ as stocks to the future MFA, and requires additional input parameters (`ce_carbonation_*`, `ce_waste_*`, `ce_*_cao_*` etc.).
+
+Activate it with the model switch, and optionally enable its visualization:
+
+    [cement.model_switches]
+    carbonation = true
+
+    [cement.visualization]
+    carbonation.do_visualize = true
+
+### Bottom-up module and parameter reconciliation
+
+The bottom-up module estimates the concrete in-use stock of buildings from floorspace, residential type, structure type and material intensity, as an independent check of the top-down stock. With parameter reconciliation, uncertain top-down and bottom-up parameters are adjusted iteratively until both stocks agree in the last historical year. The reconciled parameters are then used in the future projection, which additionally runs at a finer end-use resolution (extended end use, structure). It adds dimensions (`s`, `c`, `b`, `d`, `e`), parameters (e.g. `floorspace`, `structure_split`, `concrete_building_mi`) and scenario parameters (listed under "Cement (bottom-up module)" in `config/scenarios/README.md`). Scenario rows of the bottom-up parameters are ignored with a log message if the module is not active.
+
+Activate it with the model switch:
+
+    [cement.model_switches]
+    parameter_reconciliation = true
+
 ## Definitions
 
 The following tables are generated automatically from the model definition.
