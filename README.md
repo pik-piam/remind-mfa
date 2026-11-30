@@ -1,9 +1,18 @@
 # REMIND-MFA
 
-REMIND-MFA includes top-down prospective material flow analysis (MFA) models for the basic materials cement, plastics, and steel.
-It is designed to provide material demands and flows for the integrated assessment model REMIND, and to provide global context for the scenario analysis in the [TRANSIENCE](https://www.transience.eu/) project.
+REMIND-MFA is a global, top-down, economy-wide, stock-driven, prospective material flow analysis (MFA) model for the basic materials plastics, steel, and cement.
+It derives regional demand scenarios for these materials from the gross domestic product (GDP) and population trajectories of the Shared Socioeconomic Pathways (SSPs), and computes the resulting flows along the life cycle: production, trade, use, end-of-life, and recycling.
+It is designed to provide material demands and flows for the integrated assessment model [REMIND](https://github.com/remindmodel/remind), and to provide global context for the scenario analysis in the [TRANSIENCE](https://www.transience.eu/) project.
 
-REMIND-MFA has global coverage. Per default, it runs in 21 world regions. However, due to its flexible design and [madrat](https://github.com/pik-piam/madrat)-based data input, both regional and temporal resolution can be adapted easily.
+The model and its methods are described in the following preprint:
+
+> Dürrwächter, J., Weiss, B., Schweiger, L., Hosak, M., Zhang, Q., Diez, T., Hoppe, J., Luderer, G., & Ueckerdt, F. (2026). *The material flow analysis model REMIND-MFA: Global demand scenarios and circular flows for plastics, steel, and cement.* Research Square preprint. [https://doi.org/10.21203/rs.3.rs-11566180/v1](https://doi.org/10.21203/rs.3.rs-11566180/v1)
+
+REMIND-MFA has global coverage. By default, it runs in the 12 world regions of REMIND (region mapping `h12`). It can also run at the resolution of 249 countries (`iso249`) or in a 21-region variant with a finer resolution of Europe (`eu21`). Due to its flexible design and [madrat](https://github.com/pik-piam/madrat)-based data input, both regional and temporal resolution can be adapted easily.
+
+<!-- docs-skip-start -->
+The documentation is available at [remind-mfa.readthedocs.io](https://remind-mfa.readthedocs.io/).
+<!-- docs-skip-end -->
 
 ## Installation
 
@@ -55,6 +64,9 @@ order, with later files overriding earlier files:
 ```shell
 uv run remind_mfa --config default --config local --model all
 ```
+
+Here, `local` stands for a configuration file `config/local.toml` that you create yourself. 
+
 See the
 [configuration documentation](docs/config.md) for the file layout and merge rules.
 
@@ -64,16 +76,16 @@ a configuration file; see the
 
 You can also simply run `remind_mfa` without arguments, in which case you will be prompted to select a configuration and a material.
 
-Currently, all implemented models require data which is not part of the repository, such that running the models will yield an error.
+## Input data
 
-The data required to run the models is planned to be made accessible in the near future.
+The input data is processed with the R package [mrmfa](https://github.com/pik-piam/mrmfa) and provided as a madrat output archive. On the first run, the archive matching the configured input data revision and region mapping is extracted automatically into `data_in/parameters`. See the [input data documentation](docs/input_data.md) for details.
 
-If you have access to the PIK cluster, you can obtain the data as follows:
-- Clone the data repository into the same parent directory as `remind-mfa`:
+A subset of the input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary and cannot be shared, so the full input data is currently only available to users with access to the PIK cluster. In that case, you can obtain the data as follows:
+- Initialize the git submodules, which contain legacy input data (`data_in/legacy`) and the region mappings (`data_in/piam_mappings`):
 ```bash
-git clone https://gitlab.pik-potsdam.de/simson_data/remind_mfa_data.git
+git submodule update --init
 ```
-- Set the environment variable `MADRAT_OUTPUTFOLDER` to a folder where the madrat output data should be stored (it can be a relative path), e.g., `export MADRAT_OUTPUTFOLDER=madrat_output`. Alternatively, you can set the environment variable in a `.env` file in the main directory of the repository.
+- Set the configuration key `input.madrat_output_path` or the environment variable `MADRAT_OUTPUTFOLDER` to the folder where the madrat output archives are stored (it can be a relative path), e.g., `export MADRAT_OUTPUTFOLDER=madrat_output`. The configuration key takes precedence. You can also set the environment variable in a `.env` file in the main directory of the repository.
 - If you're not running remind-mfa on the cluster, then copy the madrat output data to the local madrat folder by running
 ```bash
 uv run scripts/fetch_from_hpc.py mfa-archive --config default <hpc>
@@ -82,6 +94,12 @@ where `<hpc>` is the ssh address/alias of the PIK cluster, e.g., `username@hpc.p
 Alternatively, you can also use `uv run scripts/fetch_from_hpc.py mrmfa-sources <hpc>` to copy the input data for `mrmfa` from the cluster to your local machine, and then run `mrmfa` locally to generate the madrat output data.
 Similarly, `uv run scripts/fetch_from_hpc.py mrindustry-sources <hpc>` copies the input data for `mrindustry`, as listed in [`inst/mrindustry_sources.csv`](https://github.com/pik-piam/mrindustry/blob/main/inst/mrindustry_sources.csv) of `mrindustry`.
 
+## Results
+
+The model results of the preprint are published on [Zenodo](https://doi.org/10.5281/zenodo.23804452). They cover the years 2025 to 2100 for both the REMIND 12-region aggregation and country-level resolution.
+
+## Documentation
+
 The auto-generated documentation markdown files are updated automatically in each pull request.
 To update them locally, run
 ```
@@ -89,11 +107,19 @@ uv run remind_mfa --config default --config update_docs --model all
 ```
 This also updates the list of scenario parameters at the end of `config/scenarios/README.md`.
 
+## How to cite
+
+If you use REMIND-MFA, please cite the following preprint:
+
+> Dürrwächter, J., Weiss, B., Schweiger, L., Hosak, M., Zhang, Q., Diez, T., Hoppe, J., Luderer, G., & Ueckerdt, F. (2026). *The material flow analysis model REMIND-MFA: Global demand scenarios and circular flows for plastics, steel, and cement.* Research Square preprint. [https://doi.org/10.21203/rs.3.rs-11566180/v1](https://doi.org/10.21203/rs.3.rs-11566180/v1)
 
 ## Questions / Problems
 
-In case of questions / problems please open an issue at [pik-piam/industry_issues](https://github.com/pik-piam/industry_issues/issues).
+In case of questions / problems please open an issue at:
+
+- [pik-piam/industry_issues](https://github.com/pik-piam/industry_issues/issues) if you are a PIAM member, or
+- [pik-piam/remind-mfa](https://github.com/pik-piam/remind-mfa/issues) otherwise.
 
 ## Acknowledgements
 
-We gratefully acknowledge funding from the TRANSIENCE project, grant number 101137606, funded by the European Commission within the Horizon Europe Research and Innovation Programme, from the Kopernikus-Projekt Ariadne through the German Federal Ministry of Education and Research (grant no. 03SFK5A0-2), and from the PRISMA project funded by the European Commission within the Horizon Europe Research and Innovation Programme under grant agreement No. 101081604 (PRISMA).
+We gratefully acknowledge funding from the TRANSIENCE project, grant number 101137606, funded by the European Commission within the Horizon Europe Research and Innovation Programme; from the Kopernikus-Projekt Ariadne through the German Federal Ministry of Education and Research (grant no. 03SFK5A0-2); from the PRISMA project funded by the European Commission within the Horizon Europe Research and Innovation Programme under grant agreement No. 101081604 (PRISMA); and from the WinIt project funded by the German Federal Ministry for Economic Affairs and Energy (grant no. 03KSV10a).

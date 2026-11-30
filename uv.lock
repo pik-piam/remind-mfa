@@ -2356,6 +2356,7 @@ dev = [
     { name = "mkdocs-bibtex" },
     { name = "mkdocs-include-markdown-plugin" },
     { name = "nbformat" },
+    { name = "pymdown-extensions" },
     { name = "pypandoc-binary" },
     { name = "pytest" },
     { name = "questionary" },
@@ -2365,6 +2366,7 @@ docs = [
     { name = "mkdocs" },
     { name = "mkdocs-bibtex" },
     { name = "mkdocs-include-markdown-plugin" },
+    { name = "pymdown-extensions" },
     { name = "pypandoc-binary" },
 ]
 
@@ -2400,6 +2402,7 @@ dev = [
     { name = "mkdocs-bibtex", specifier = ">=4.4.0" },
     { name = "mkdocs-include-markdown-plugin", specifier = ">=7.2.0" },
     { name = "nbformat", specifier = ">=5.10.4" },
+    { name = "pymdown-extensions", specifier = ">=11.0.1" },
     { name = "pypandoc-binary", specifier = ">=1.16.2" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "questionary", specifier = ">=2.0.1" },
@@ -2409,6 +2412,7 @@ docs = [
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-bibtex", specifier = ">=4.4.0" },
     { name = "mkdocs-include-markdown-plugin", specifier = ">=7.2.0" },
+    { name = "pymdown-extensions", specifier = ">=11.0.1" },
     { name = "pypandoc-binary", specifier = ">=1.16.2" },
 ]
 

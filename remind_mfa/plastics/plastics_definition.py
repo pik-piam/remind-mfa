@@ -218,9 +218,9 @@ def get_plastics_definition(cfg: PlasticsCfg, historical: bool) -> RemindMFADefi
                                      description="Historical plastic waste exports",),
         # renewable production rates
         RemindMFAParameterDefinition(name="bio_production_rate", dim_letters=(),
-                                     description="Share of bio-based HVC production",),
+                                     description="Share of primary HVC production from bio-based feedstock",),
         RemindMFAParameterDefinition(name="daccu_production_rate", dim_letters=(),
-                                     description="Share of DACCU HVC production",),
+                                     description="Share of primary HVC production from DACCU feedstock",),
         # HVC and C4 production
         RemindMFAParameterDefinition(name="hvc_input_shares", dim_letters=("p", "e"),
                                      description="Share of HVC in total polymerization input",),
@@ -232,14 +232,14 @@ def get_plastics_definition(cfg: PlasticsCfg, historical: bool) -> RemindMFADefi
         RemindMFAParameterDefinition(name="mechanical_recycling_yield", dim_letters=(),
                                      description="Yield of mechanical recycling",),
         RemindMFAParameterDefinition(name="reclmech_loss_uncontrolled_rate", dim_letters=(),
-                                     description="Rate of mechanical recycling losses to uncontrolled disposal",),
+                                     description="Share of mechanical recycling losses to uncontrolled disposal",),
         RemindMFAParameterDefinition(name="chemical_recycling_yield", dim_letters=(),
                                      description="Yield of chemical recycling",),
         # other
         RemindMFAParameterDefinition(name="emission_capture_rate", dim_letters=(),
-                                     description="Carbon capture rate for emissions of incinerated plastics",),
+                                     description="Share of carbon emissions from incineration and chemical recycling that is captured",),
         RemindMFAParameterDefinition(name="carbon_content_polymers", dim_letters=("e", "p"),
-                                     description="Carbon content of polymers",),
+                                     description="Mass share of each element (carbon, other) in each polymer",),
         # for in-use stock
         RemindMFAParameterDefinition(name="production", dim_letters=("h", "r", "P"),
                                      description="Historical plastic production, differentiated by polymer type (Fibre/Rubber/Plastics)",),
@@ -303,6 +303,6 @@ scenario_parameters = [
     ExtrapolationDefinition(name="polymer_shares_use_inflow",
                             description="Polymer shares of the in-use stock inflow; held at the last historical value."),
     ExtrapolationDefinition(name="reuse_share", dim_letters=("r", "u"), create_new=True,
-                            description="Share of end-of-life products that is reused, per region and good."),
+                            description="Share of end-of-life products that is reused, per region and end use."),
 ]
 # fmt: on

@@ -46,6 +46,7 @@ docs = [
     "mkdocs>=1.6.1",
     "mkdocs-bibtex>=4.4.0",
     "mkdocs-include-markdown-plugin>=7.2.0",
+    "pymdown-extensions>=11.0.1",
     "pypandoc-binary>=1.16.2",
 ]
 dev = [

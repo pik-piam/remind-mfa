@@ -115,7 +115,7 @@ scenario_parameters = [
     ),
     PlainDataPointDefinition(
         name="saturation_level",
-        description="Saturation level for material use per capita (unit depends on the material, e.g. t/capita)",
+        description="Saturation level of the in-use stock per capita (t/capita)",
     ),
     RemindMFAParameterDefinition(
         name="n_trend_years",
@@ -144,7 +144,7 @@ scenario_parameters = [
         dim_letters=("r",),
         create_new=True,
         blending_function="poly_mix",
-        description=("Scaling factor on future trade, per region."),
+        description=("Scaling factor on future imports and exports, per region."),
     ),
     ExtrapolationDefinition(
         name="lifetime_factor_nature",
