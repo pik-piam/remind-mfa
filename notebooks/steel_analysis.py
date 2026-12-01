@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.1"
+__generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
 
@@ -1804,6 +1804,9 @@ def _(mo):
     The factors $p_*$ (called `scrap_part`) represent the share of scrap allocated to each furnace type, and the ratios $r_*$ (called `scrap_rate`) represent the scrap-to-production rates for each furnace type.
     The variable $L$ (called `loss_factor`) represents the overall steel production loss factor, capturing the ratio of total inputs to total outputs.
 
+    Reading these equations backwards, we can estimate the BOF and EAF production from the observed metallic inputs in two ways:
+
+    1. *Fixed scrap part $p_B$*
 
     For each region, take the arithmetic mean of the annual $L$ and $p_B$ and then estimate the BOF and EAF production using these mean parameters:
 
@@ -1813,6 +1816,20 @@ def _(mo):
     Thus the equation coefficients are $1/\bar L$ for BOF pig iron and EAF DRI,
     $\bar p_B/\bar L$ for BOF scrap and $(1-\bar p_B)/\bar L$ for EAF scrap.
 
+    2. *Fixed scrap rate $r_B$*
+
+    Alternatively, take the arithmetic mean $\bar r_B$ of the scrap per tonne of BOF steel $r_B$. With $S_B=\bar r_B \widehat B$, BOF production
+    follows from pig iron alone and the EAF takes the rest of the metallic input:
+
+    $$\widehat B=P/(\bar L-\bar r_B),\qquad
+      \widehat E=(P+S+D)/\bar L-\widehat B=(D+S-\bar r_B\widehat B)/\bar L,$$
+
+    The equation coefficients are $1/(\bar L-\bar r_B)$ for BOF pig iron, $1/\bar L$ for EAF scrap and DRI,
+    and $1/\bar L-1/(\bar L-\bar r_B)=-\bar r_B/(\bar L(\bar L-\bar r_B))$ for EAF pig iron; BOF scrap has none.
+    Additional scrap thus goes entirely to the EAF, whereas with a fixed $p_B$ a share $\bar p_B$ of it
+    goes to the BOF. The negative EAF pig-iron coefficient is outside what the non-negative pooled
+    regression can fit.
+
     Comparing the mass-balance equation with the pooled regression/NNLS $B=c_B+b_P P+b_S S$ and
     $E=c_E+e_P P+e_S S+e_D D$, the implied parameters are
     $L_B=1/b_P$, $L_E=1/e_D$, $p_B=b_S/b_P$, $p_E=e_S/e_D$.
@@ -1821,7 +1838,7 @@ def _(mo):
 
     In the comparison below, undefined ratios are omitted and counted. Negative allocations, shares outside
     [0, 1], and loss factors below 1 are retained and flagged, not clipped.
-    Both methods use the evaluated years for fitting: the metrics reported below are **in-sample**,
+    All methods use the evaluated years for fitting: the metrics reported below are **in-sample**,
     not an assessment of forecasting performance.
     """)
     return
@@ -1874,10 +1891,16 @@ def _(np, pd):
 
 
     def steel_balance_parameters_mean(annual: pd.DataFrame) -> pd.DataFrame:
-        """Average annual parameters on a common set of defined years per region."""
-        columns = ["lossrate", "bofscrap_part", "eafscrap_part"]
+        """Average annual parameters on a common set of defined years per region.
+
+        The years are those where the parameters of both the fixed scrap share and the fixed BOF
+        scrap rate equations are defined, so that both use the same years.
+        """
+        columns = ["lossrate", "bofscrap_part", "eafscrap_part", "bofscrap_rate"]
         valid = np.isfinite(annual[columns]).all(axis=1)
-        result = annual[columns].where(valid).groupby(level="region").mean()
+        result = (
+            annual[[*columns, "eafscrap_rate"]].where(valid).groupby(level="region").mean()
+        )
         result["years_used"] = valid.groupby(level="region").sum()
         result["years_excluded"] = (
             valid.groupby(level="region").size() - result["years_used"]
@@ -1892,13 +1915,30 @@ def _(np, pd):
             & result["bofscrap_part"].between(0, 1)
             & result["eafscrap_part"].between(0, 1)
         )
+        result["fixed_rate_admissible"] = (
+            result["parameters_defined"]
+            & result["lossrate"].ge(1)
+            & result["bofscrap_rate"].ge(0)
+            & result["lossrate"].gt(result["bofscrap_rate"])
+        )
         return result
 
 
     def steel_balance_production(
-        data: pd.DataFrame, parameters: pd.DataFrame
+        data: pd.DataFrame, parameters: pd.DataFrame, fixed: str = "bofscrap_part"
     ) -> pd.DataFrame:
-        """Predict from inputs and annual or fixed regional parameters only."""
+        """Predict from inputs and annual or fixed regional parameters only.
+
+        Args:
+            data: Inputs ``pigiron``, ``scrap`` and ``dri``.
+            parameters: ``lossrate`` and the parameter named by ``fixed`` (with
+                ``eafscrap_part`` for ``bofscrap_part``), per region or per region and year.
+            fixed: ``bofscrap_part`` holds the share of scrap charged to the BOF fixed,
+                ``bofscrap_rate`` the scrap per tonne of BOF steel.
+
+        Returns:
+            Predicted ``bof`` and ``eaf`` production.
+        """
         if parameters.index.names == ["region"]:
             parameters = parameters.reindex(data.index.get_level_values("region")).set_axis(
                 data.index
@@ -1906,30 +1946,81 @@ def _(np, pd):
         else:
             parameters = parameters.reindex(data.index)
         result = pd.DataFrame(index=data.index)
-        result["bof"] = balance_ratio(
-            data["pigiron"] + parameters["bofscrap_part"] * data["scrap"],
-            parameters["lossrate"],
-        )
-        result["eaf"] = balance_ratio(
-            data["dri"] + parameters["eafscrap_part"] * data["scrap"],
-            parameters["lossrate"],
-        )
+        if fixed == "bofscrap_part":
+            result["bof"] = balance_ratio(
+                data["pigiron"] + parameters["bofscrap_part"] * data["scrap"],
+                parameters["lossrate"],
+            )
+            result["eaf"] = balance_ratio(
+                data["dri"] + parameters["eafscrap_part"] * data["scrap"],
+                parameters["lossrate"],
+            )
+        elif fixed == "bofscrap_rate":
+            result["bof"] = balance_ratio(
+                data["pigiron"], parameters["lossrate"] - parameters["bofscrap_rate"]
+            )
+            result["eaf"] = (
+                balance_ratio(
+                    data["pigiron"] + data["scrap"] + data["dri"], parameters["lossrate"]
+                )
+                - result["bof"]
+            )
+        else:
+            raise ValueError(f"Unknown fixed parameter {fixed!r}")
         return result
 
 
-    def steel_equation_coefficients(parameters: pd.DataFrame) -> pd.DataFrame:
-        """Translate mass-balance parameters into both routes' linear coefficients."""
+    def steel_equation_coefficients(
+        parameters: pd.DataFrame, fixed: str = "bofscrap_part"
+    ) -> pd.DataFrame:
+        """Translate mass-balance parameters into both routes' linear coefficients.
+
+        Args:
+            parameters: Parameters as for `steel_balance_production`.
+            fixed: Parameter held fixed, as for `steel_balance_production`.
+
+        Returns:
+            Coefficients per route and term, in long format.
+        """
+        per_input = balance_ratio(1.0, parameters["lossrate"])
+        if fixed == "bofscrap_part":
+            slopes = {
+                "bof": {
+                    "pigiron": per_input,
+                    "scrap": balance_ratio(
+                        parameters["bofscrap_part"], parameters["lossrate"]
+                    ),
+                },
+                "eaf": {
+                    "dri": per_input,
+                    "scrap": balance_ratio(
+                        parameters["eafscrap_part"], parameters["lossrate"]
+                    ),
+                },
+            }
+        elif fixed == "bofscrap_rate":
+            bof_pigiron = balance_ratio(
+                1.0, parameters["lossrate"] - parameters["bofscrap_rate"]
+            )
+            slopes = {
+                "bof": {"pigiron": bof_pigiron},
+                "eaf": {
+                    "pigiron": per_input - bof_pigiron,
+                    "scrap": per_input,
+                    "dri": per_input,
+                },
+            }
+        else:
+            raise ValueError(f"Unknown fixed parameter {fixed!r}")
         frames = []
-        for route, primary in [("bof", "pigiron"), ("eaf", "dri")]:
+        for route, route_slopes in slopes.items():
             frame = pd.DataFrame(
                 0.0,
                 index=parameters.index,
                 columns=["intercept", "pigiron", "scrap", "dri"],
             )
-            frame[primary] = balance_ratio(1.0, parameters["lossrate"])
-            frame["scrap"] = balance_ratio(
-                parameters[f"{route}scrap_part"], parameters["lossrate"]
-            )
+            for term, slope in route_slopes.items():
+                frame[term] = slope
             frames.append(
                 frame.reset_index()
                 .melt(
@@ -2127,7 +2218,7 @@ def _(
     _mean = balance_parameters_averaged.assign(
         lossrate_bof=balance_parameters_averaged["lossrate"],
         lossrate_eaf=balance_parameters_averaged["lossrate"],
-    ).join(_annual[["bofscrap_rate", "eafscrap_rate"]].groupby(level="region").mean())
+    )
     balance_parameter_comparison = pd.concat(
         [
             _annual[_columns].reset_index().assign(method="Mass-balance equations"),
@@ -2197,8 +2288,11 @@ def _(
         method="Mass-balance equations"
     )
     _fixed = steel_equation_coefficients(balance_parameters_averaged).assign(
-        method="Mass-balance equations + Region Average"
+        method="Mass-balance equations + Region Average (fixed BOF scrap part)"
     )
+    _fixed_rate = steel_equation_coefficients(
+        balance_parameters_averaged, fixed="bofscrap_rate"
+    ).assign(method="Mass-balance equations + Region Average (fixed BOF scrap rate)")
     _pooled = pooled[["term", "bof", "eaf"]].melt(
         id_vars="term", var_name="route", value_name="coefficient"
     )
@@ -2209,7 +2303,7 @@ def _(
         .assign(method="Pooled regression")
     )
     balance_coefficient_comparison = pd.concat(
-        [_annual, _fixed, _pooled], ignore_index=True
+        [_annual, _fixed, _fixed_rate, _pooled], ignore_index=True
     )
     return (balance_coefficient_comparison,)
 
@@ -2262,7 +2356,15 @@ def _(balance_coefficient_comparison, balance_parameters, mo, px):
     # Same for lossrate + scrap part + scrap rate
     _plot_params = px.line(
         balance_parameters.reset_index()[
-            ["region", "year", "lossrate", "bofscrap_part", "eafscrap_part", "bofscrap_rate", "eafscrap_rate"]
+            [
+                "region",
+                "year",
+                "lossrate",
+                "bofscrap_part",
+                "eafscrap_part",
+                "bofscrap_rate",
+                "eafscrap_rate",
+            ]
         ].melt(id_vars=["region", "year"]),
         title="Parameters derived from mass-balance over time",
         x="year",
@@ -2285,8 +2387,12 @@ def _(
     steel_balance_production,
     steel_production_metrics,
 ):
+    _inputs = regression_data[["pigiron", "scrap", "dri"]]
     balance_fixed_predictions = steel_balance_production(
-        regression_data[["pigiron", "scrap", "dri"]], balance_parameters_averaged
+        _inputs, balance_parameters_averaged
+    )
+    balance_fixed_rate_predictions = steel_balance_production(
+        _inputs, balance_parameters_averaged, fixed="bofscrap_rate"
     )
     _pooled = regression_predictions[["bof_predicted", "eaf_predicted"]].rename(
         columns={"bof_predicted": "bof", "eaf_predicted": "eaf"}
@@ -2295,7 +2401,14 @@ def _(
     _actual["BOF + EAF"] = _actual["bof"] + _actual["eaf"]
     _frames = []
     for _method, _predictions in [
-        ("Mass-balance equation + Region average", balance_fixed_predictions),
+        (
+            "Mass-balance equation + Region average (fixed BOF scrap part)",
+            balance_fixed_predictions,
+        ),
+        (
+            "Mass-balance equation + Region average (fixed BOF scrap rate)",
+            balance_fixed_rate_predictions,
+        ),
         ("Pooled regression", _pooled),
     ]:
         _predictions = _predictions.assign(
@@ -2326,7 +2439,7 @@ def _(balance_production_metrics, mo):
             mo.md("""
         ### Production comparison using fixed regional parameters
 
-        Metrics use the same finite region-year observations for both methods,
+        Metrics use the same finite region-year observations for all methods,
         separately for BOF, EAF and BOF + EAF. The pooled rows score all observations
         together (they are not averages of regional scores). RMSE, MAE and bias are
         in Mt; positive bias means overprediction. R² is undefined for constant
@@ -2342,14 +2455,15 @@ def _(balance_production_metrics, mo):
 def _(balance_production_metrics, mo):
     # Regions where Pooled Regression outperforms Mass-Balance Equations
     _metric_columns = ["r_squared", "rmse", "mae", "bias"]
-    _fixed = balance_production_metrics.query(
-        "method == 'Fixed regional equations' & region != 'All regions (pooled)'"
-    ).set_index(["region", "route"])[_metric_columns]
-    _pooled = balance_production_metrics.query(
-        "method == 'Pooled regression' & region != 'All regions (pooled)'"
-    ).set_index(["region", "route"])[_metric_columns]
+    _regional = balance_production_metrics.query("region != 'All regions (pooled)'")
+    _is_pooled = _regional["method"] == "Pooled regression"
+    _fixed = _regional[~_is_pooled][["method", "region", "route", *_metric_columns]]
+    _pooled = _regional[_is_pooled][["region", "route", *_metric_columns]]
 
-    pooled_advantage = _fixed.join(_pooled, lsuffix="_fixed", rsuffix="_pooled").assign(
+    pooled_advantage = (
+        _fixed.merge(_pooled, on=["region", "route"], suffixes=("_fixed", "_pooled"))
+        .set_index(["method", "region", "route"])
+    ).assign(
         r_squared_change=lambda d: d["r_squared_pooled"] - d["r_squared_fixed"],
         rmse_reduction=lambda d: d["rmse_fixed"] - d["rmse_pooled"],
         mae_reduction=lambda d: d["mae_fixed"] - d["mae_pooled"],
@@ -2361,8 +2475,8 @@ def _(balance_production_metrics, mo):
     mo.vstack(
         [
             mo.md(
-                "The pooled regression outperforms the fixed regional mass-balance "
-                "equations where its in-sample RMSE is lower."
+                "The pooled regression outperforms a variant of the fixed regional "
+                "mass-balance equations where its in-sample RMSE is lower."
             ),
             mo.ui.table(
                 pooled_advantage.sort_values(
