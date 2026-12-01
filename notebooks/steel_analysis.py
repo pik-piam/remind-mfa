@@ -17,7 +17,8 @@ def _(mo):
     - **Worldsteel**: scrap consumption digitised from the Steel Statistical Yearbooks
       (`readWorldSteelDigitised.R`, per-country 1975-2008, global 1975-2008) and crude
       steel / EAF production from the online database (`readWorldSteelDatabase.R`,
-      2002-2022).
+      2002-2022), and end-of-life scrap availability by region 1990-2050
+      (`WorldSteelParameters/scrap_availability.csv`).
 
     Data are read directly from the madrat source folder, applying the same unit
     conversions as the `mrmfa` read functions. Region aggregates are taken from the
@@ -61,7 +62,8 @@ def _(Path, load_dotenv, os):
     bir_dir = sources_dir / "BIR" / "v1.0"
     ws_digitised_dir = sources_dir / "WorldSteelDigitised" / "v1.0"
     ws_database_dir = sources_dir / "WorldSteelDatabase" / "v1.0"
-    return bir_dir, ws_database_dir, ws_digitised_dir
+    ws_parameters_dir = sources_dir / "WorldSteelParameters" / "v1.0"
+    return bir_dir, ws_database_dir, ws_digitised_dir, ws_parameters_dir
 
 
 @app.cell
@@ -1060,6 +1062,176 @@ def _(consumption_comparison, mo):
     mo.ui.table(
         _overlap.reset_index(),
         label="Deviation between BIR and Worldsteel scrap consumption [Mt] for selected region",
+    )
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    ## End-of-life scrap availability
+
+    Worldsteel estimates the end-of-life scrap availability 1990-2050 for four regions
+    (China, EU+NAFTA+Japan, Other Asia, RoW) and the prompt scrap availability for the
+    world as a whole. Neither includes home scrap, so both are expected to stay below
+    total scrap consumption. The series are compared with scrap consumption summed to
+    the same regions:
+
+    - `World`: sum of the four end-of-life regions, with and without prompt scrap, vs.
+      BIR World and the Worldsteel global series 1975-2008.
+    - `China`: directly comparable in all sources.
+    - `EU+NAFTA+Japan`: BIR has no Mexico and Canada only for 2017-2019, so the BIR
+      aggregate covers EU 28, USA and Japan only. The yearbooks report the EU 15 until
+      2005, so only the EU 27 years 2006-2008 are used.
+    """)
+    return
+
+
+@app.cell
+def _(mo, pd, ws_parameters_dir):
+    # Worldsteel end-of-life (per region) and prompt (global) scrap availability
+    # 1990-2050, unit Mt
+    ws_scrap_availability = (
+        pd.read_csv(
+            ws_parameters_dir / "scrap_availability.csv",
+            skipinitialspace=True,
+            quotechar="'",
+        )
+        .melt(id_vars="variable", var_name="year", value_name="value")
+        .astype({"year": int})
+        .assign(
+            scrap_type=lambda df: df["variable"].str.split(": ").str[0],
+            # the prompt scrap row has no region suffix
+            region=lambda df: df["variable"].str.split(": ").str[1].fillna("World"),
+        )
+        .set_index(["scrap_type", "region", "year"])
+    )
+    mo.ui.table(ws_scrap_availability, label="Worldsteel scrap availability [Mt]")
+    return (ws_scrap_availability,)
+
+
+@app.cell
+def _(px, ws_scrap_availability):
+    px.area(
+        ws_scrap_availability.reset_index(),
+        x="year",
+        y="value",
+        color="variable",
+        title="Worldsteel end-of-life and prompt scrap availability",
+        labels={"value": "Scrap [Mt]", "year": "Year", "variable": "Series"},
+    )
+    return
+
+
+@app.cell
+def _(
+    bir_consumption,
+    pd,
+    ws_scrap_availability,
+    ws_scrap_global,
+    ws_scrap_yearbook,
+):
+    _eol_regions = ["China", "EU+NAFTA+Japan", "Other Asia", "RoW"]
+    _availability_region_map = {
+        "World": {
+            "Worldsteel EoL scrap availability": _eol_regions,
+            # the global prompt scrap row is the region "World"
+            "Worldsteel EoL + prompt scrap availability": [*_eol_regions, "World"],
+            "BIR consumption": ["World"],
+            "Worldsteel consumption": ["World"],
+        },
+        "China": {
+            "Worldsteel EoL scrap availability": ["China"],
+            "BIR consumption": ["China"],
+            "Worldsteel consumption": ["China"],
+        },
+        "EU+NAFTA+Japan": {
+            "Worldsteel EoL scrap availability": ["EU+NAFTA+Japan"],
+            "BIR consumption": ["EU 28", "USA", "Japan"],
+            "Worldsteel consumption": ["European Union ( 27 )", "NAFTA", "Japan"],
+        },
+    }
+    _sources = {
+        "Worldsteel EoL scrap availability": ws_scrap_availability.xs(
+            "End-of-Life scrap", level="scrap_type"
+        ).reset_index(),
+        "Worldsteel EoL + prompt scrap availability": ws_scrap_availability.reset_index(),
+        "BIR consumption": bir_consumption.reset_index(),
+        # the global series covers the yearbook World rows and extends back to 1975
+        "Worldsteel consumption": pd.concat(
+            [
+                ws_scrap_global.reset_index(),
+                ws_scrap_yearbook.query("region != 'World'"),
+            ],
+            ignore_index=True,
+        ),
+    }
+
+
+    def _sum_regions(df: pd.DataFrame, regions: list[str]) -> pd.Series:
+        """Sum regions per year, keeping only years in which all regions are reported."""
+        grouped = df[df["region"].isin(regions)].groupby("year")
+        complete = grouped["region"].nunique() == len(regions)
+        return grouped["value"].sum()[complete]
+
+
+    scrap_availability_comparison = pd.concat(
+        [
+            _sum_regions(_sources[series], regions)
+            .reset_index()
+            .assign(region=region, series=series)
+            for region, spec in _availability_region_map.items()
+            for series, regions in spec.items()
+        ],
+        ignore_index=True,
+    )
+    return (scrap_availability_comparison,)
+
+
+@app.cell
+def _(mo, scrap_availability_comparison):
+    availability_region_picker = mo.ui.dropdown(
+        options=list(scrap_availability_comparison["region"].unique()),
+        value="World",
+        label="Region",
+    )
+    availability_region_picker
+    return (availability_region_picker,)
+
+
+@app.cell
+def _(availability_region_picker, px, scrap_availability_comparison):
+    _region = availability_region_picker.value
+    px.line(
+        scrap_availability_comparison[scrap_availability_comparison["region"] == _region],
+        x="year",
+        y="value",
+        color="series",
+        markers=True,
+        title=f"End-of-life scrap availability vs. scrap consumption, {_region}",
+        labels={"value": "Scrap [Mt]", "year": "Year", "series": "Series"},
+    )
+    return
+
+
+@app.cell
+def _(mo, scrap_availability_comparison):
+    _ratios = scrap_availability_comparison.pivot_table(
+        index=["region", "year"], columns="series", values="value"
+    )
+    for _availability, _label in [
+        ("Worldsteel EoL scrap availability", "EoL"),
+        ("Worldsteel EoL + prompt scrap availability", "EoL + prompt"),
+    ]:
+        for _consumption in ["BIR consumption", "Worldsteel consumption"]:
+            _ratios[f"{_label} / {_consumption} [%]"] = (
+                _ratios[_availability] / _ratios[_consumption] * 100
+            )
+    mo.ui.table(
+        _ratios.dropna(subset=["BIR consumption", "Worldsteel consumption"], how="all")
+        .round(1)
+        .reset_index(),
+        label="End-of-life scrap availability relative to scrap consumption",
     )
     return
 
