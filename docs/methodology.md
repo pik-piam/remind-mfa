@@ -53,55 +53,69 @@ To meet these two requirements, a three-step stock extrapolation algorithm is us
 
 ### Regression function and normalization
 
-In-use stock per capita for each region and end-use category is regressed on the logarithm of GDP per capita. Future GDP and population trajectories are taken from the SSPs [@dellink_long-term_2017], which ensures consistency of material demand trajectories with the socioeconomic scenario. Since material consumption shows signs of saturation, at least for steel and cement, an s-shaped logistic function is used, which is a common choice in the literature [@Deng23]. Let \(L(p, x)\) be the logistic curve over \(x\) parametrized by \(p = (\sigma, \xi, \gamma)\):
+In-use stock per capita for each region and end-use category is regressed on the logarithm of GDP per capita using a logistic function. Future GDP and population trajectories are taken from the SSPs [@dellink_long-term_2017], which ensures consistency of material demand trajectories with the socioeconomic scenario. Since material consumption shows signs of saturation, at least for steel and cement, the s-shaped logistic function is used, which is a common choice in the literature [@Deng23].
+
+To fix conventions, let \(L(p, x)\) be the logistic curve over \(x\) parametrized by \(p = (\alpha, \beta, \gamma)\), that is
 
 $$
-L(p, x) = \frac{\sigma}{1 + \exp\left(-4 \gamma (x - \xi)\right)},
+L(p, x) = \frac{\alpha}{1 + \exp\left(-4 \gamma (x - \beta)\right)},
 $$
 
-where \(\sigma\) is the saturation level, \(\xi\) the horizontal offset, and \(\gamma\) the growth rate. The normalized logistic function with the reduced parameters \(\theta = (\xi, \gamma)\) is
+where \(\alpha\) is the saturation level, \(\beta\) is the horizontal offset, and \(\gamma\) is the growth rate. We define the normalized logistic function \(\tilde{L}(\varphi, x) = L(p, x) / \alpha\):
 
 $$
-\tilde{L}(\theta, x) = \frac{L(p, x)}{\sigma} = \frac{1}{1 + \exp\left(-4 \gamma (x - \xi)\right)}.
+\tilde{L}(\varphi, x) = \frac{1}{1 + \exp\left(-4 \gamma (x - \beta)\right)},
 $$
+
+with reduced parameters \(\varphi = (\beta, \gamma)\).
 
 The logistic function is the default regression function. Alternatives can be selected with the configuration key `model_switches.stock_extrapolation_class_name` (see `remind_mfa/common/data_extrapolations.py`).
 
-In the following, \(t\) denotes the year, \(r\) the region, and \(u\) the end-use category. The asymptotic total in-use material stock per capita, \(\sigma_{\mathrm{tot}}\), is prescribed from expert judgement with the scenario parameter `saturation_level`. For the default scenarios, the values are 2 t/cap for plastics, 10 t/cap for steel, and 180 t concrete/cap for cement, which corresponds to about 24 t cement/cap at historical cement ratios. These are the only required material-specific assumptions of the stock extrapolation (one scalar value per material). The saturation level of each end-use category is obtained as
+In the following, \(t\) denotes the time variable (year), \(r\) indexes the region, and \(u\) indexes the end-use category.
+
+The saturation level \(\alpha_{\mathrm{tot}}\) of the total in-use stock per capita is prescribed for each material from expert judgement with the scenario parameter `saturation_level`. For the default scenarios, the values are 2 t/cap for plastics, 10 t/cap for steel, and 180 t concrete/cap for cement, which corresponds to about 24 t cement/cap at historical cement ratios. These are the only required material-specific assumptions of the stock extrapolation (one scalar value per material). We multiply \(\alpha_{\mathrm{tot}}\) with lifetime-weighted prescribed limit end-use inflow shares \(\sigma_u\) to obtain the saturation level \(\alpha_u\) for each end-use category \(u\), i.e.,
 
 $$
-\sigma_u = \sigma_{\mathrm{tot}} \, \beta_u,
+\alpha_u = \alpha_{\mathrm{tot}} \, \sigma_u.
 $$
 
-where \(\beta_u\) are the limit end-use shares of the stock, i.e., the end-use shares of the stock inflow in the saturation limit, weighted with the lifetimes of the end-use categories and normalized to sum to one. For plastics, \(\sigma_u\) is additionally multiplied by a time-dependent factor (see the [plastics page](plastics.md#in-use-stock)). The per-capita historical stocks \(h_{r,u}(t)\), as calculated from the historical MFA, are normalized by this saturation level: \(\tilde{h}_{r,u}(t) = h_{r,u}(t) / \sigma_u\).
+The limit end-use inflow shares are the end-use shares of the stock inflow in the saturation limit; weighted with the lifetimes of the end-use categories and normalized to sum to one, they give the end-use shares of the stock. For plastics, \(\alpha_u\) is additionally multiplied by a time-dependent factor (see the [plastics page](plastics.md#in-use-stock)). The per-capita historical stocks \(h_{r,u}(t)\) for each region and end-use category (as calculated from the historical MFA) are normalized by this end-use-specific saturation level \(\alpha_u\) to obtain the normalized historical stocks \(\tilde{h}_{r,u}(t) = h_{r,u}(t) / \alpha_u\).
 
-The predictor \(x_r(t)\) is the standardized base-10 logarithm of GDP per capita: the mean over all regions and years is subtracted, and the result is divided by \(\log_{10}(10^5) - \log_{10}(10^3) = 2\). GDP per capita is accumulated over time, i.e., the maximum of all previous years is used, to prevent stocks from shrinking in times of decreasing GDP per capita.
+The predictor \(x_r(t)\) is the standardized base-10 logarithm of the GDP per capita of region \(r\) (strictly speaking, the GDP per capita is divided by 1 USD/cap to make it unitless before taking the logarithm): the mean over all regions and years is subtracted, and the result is divided by \(\log_{10}(10^5) - \log_{10}(10^3) = 2\). GDP per capita is accumulated over time, i.e., the maximum of all previous years is used, to prevent stocks from shrinking in times of decreasing GDP per capita.
 
 ### Step 1: Common regression
 
-The common regression \(f^{(1)}_u\) of the normalized per-capita in-use stocks is
+We first calculate the common regression for normalized per-capita in-use stocks \(f^{(1)}_{r,u}(t)\) (where the superscript \((1)\) indicates Step 1 of the stock extrapolation procedure) using
 
 $$
-f^{(1)}_{r,u}(t) = \tilde{L}\left(\hat{\theta}^{(1)}_u, x_r(t)\right),
-\qquad
-\hat{\theta}^{(1)}_u = \arg\min_{\theta} \sum_{t,r} w_r(t) \left( \tilde{L}\left(\theta, x_r(t)\right) - \tilde{h}_{r,u}(t) \right)^2,
+f^{(1)}_{r,u}(t) = \tilde{L}\left(\hat{\varphi}^{(1)}_u, x_r(t)\right),
 $$
 
-where the superscript \((1)\) denotes Step 1, and the region weights \(w_r(t)\) are the regional shares of global GDP. The parameters are thus regressed separately by end-use category, but jointly for all regions. The growth rate is constrained to be non-negative.
+where \(x_r(t)\) is the predictor defined above, and
+
+$$
+\hat{\varphi}^{(1)}_u = \arg\min_{\varphi} \sum_{t,r} \left( w_r(t) \left( \tilde{L}\left(\varphi, x_r(t)\right) - \tilde{h}_{r,u}(t) \right) \right)^2
+$$
+
+are the reduced parameters minimizing the \(L^2\)-distance from the historical stocks, with GDP shares \(w_r(t)\) as region weights. The sum runs over all historical years and regions. The parameters are thus regressed separately by end-use category, but jointly for all regions. The growth rate is constrained to be non-negative.
 
 ### Step 2: Regional adaptation
 
-In this step, the parameter set from Step 1 is varied by region, to balance the continuation of historical in-use stock trends with limited deviation from the common regression. The regional curve is
+In this step, we vary the parameter set from Step 1 by region. This step aims to balance continuation of historical in-use stock development trends with limited deviation from the common regression in Step 1.
+
+To this end, we define the regional curve
 
 $$
-f^{(2)}_{r,u}(t) = L\left(\hat{p}^{(2)}_{r,u}, x_r(t)\right),
+f^{(2)}_{r,u}(t) = L\left(\hat{p}^{(2)}_{r,u}, x_r(t)\right)
 $$
 
-with the region-specific parameter set \(\hat{p}^{(2)}_{r,u}\). Saturation levels \(\hat{\sigma}_{r,u} \neq 1\) are allowed, so the full logistic function \(L\) is used. The parameters are obtained from the minimization
+with the region-specific parameter set \(\hat{p}^{(2)}_{r,u}\). Note that we allow deviating saturation levels \(\hat{\alpha}^{(2)}_{r,u} \neq 1\), so we now use the full logistic function \(L\) with parameter vector \(p\). We obtain \(\hat{p}^{(2)}_{r,u}\) from the minimization
 
 $$
-\hat{p}^{(2)}_{r,u} = \arg\min_{p} \; W_{T_a} T_a(p) + W_{T_r} T_r(p) + W_{T_d} T_d(p) + W_{D_\sigma} D_\sigma(p) + W_{D_\xi} D_\xi(p) + W_{D_\gamma} D_\gamma(p).
+\hat{p}^{(2)}_{r,u} = \arg\min_{p} \left( W_{T_a} T_a(p) + W_{T_r} T_r(p) + W_{T_d} T_d(p) + W_{D_\alpha} D_\alpha(p) + W_{D_\beta} D_\beta(p) + W_{D_\gamma} D_\gamma(p) \right),
 $$
+
+where \(T_a\), \(T_r\), \(T_d\), \(D_\alpha\), \(D_\beta\), and \(D_\gamma\) are penalty functions, and \(W_i\) the corresponding weights.
 
 The terms
 
@@ -113,71 +127,87 @@ T_r(p) = \left( \frac{L(p, x_r(t_0)) - \tilde{h}_{r,u}(t_0)}{\tilde{h}_{r,u}(t_0
 T_d(p) = \left( \frac{\Delta L(p, x_r)}{\Delta t} - \frac{\Delta \tilde{h}_{r,u}}{\Delta t} \right)^2
 $$
 
-penalize deviations of the regionally adapted function from the normalized historical in-use stocks at the last historical year \(t_0\). \(T_a\) and \(T_r\) penalize absolute and relative deviations of the function value, whereas \(T_d\) penalizes deviations of the slope with respect to time. The slope of the historical stock is the mean slope over the last 10 historical years, and the slope of the fitted function is its mean slope over the first 10 future years. The slope is taken with respect to time, not GDP per capita, to avoid numerical issues in case of stagnating or declining historical GDP per capita.
+all penalize deviations of the regionally adapted function from the normalized historical in-use stocks \(\tilde{h}_{r,u}\) at the last historical time step \(t_0\). In particular, the terms \(T_a\) and \(T_r\) penalize absolute and relative deviations of the function value, whereas \(T_d\) penalizes deviations of the slope with respect to time. The slope of the historical stock is its mean slope over the last 10 historical years, and the slope of the fitted function is its mean slope over the first 10 future years. The slope is taken with respect to time, not with respect to GDP per capita, to avoid numerical issues in case of stagnating or declining historical GDP per capita.
 
-The terms
+On the other hand, the terms
 
 $$
-D_\sigma(p) = (\sigma - 1)^2,
+D_\alpha(p) = (\alpha - 1)^2,
 \qquad
-D_\xi(p) = \left(\xi - \hat{\xi}^{(1)}_u\right)^2,
+D_\beta(p) = \left(\beta - \hat{\beta}^{(1)}_u\right)^2,
 \qquad
 D_\gamma(p) = \left(\gamma - \hat{\gamma}^{(1)}_u\right)^2
 $$
 
-penalize deviations of the parameters from those of the common regression. The weights are chosen empirically to achieve a good trade-off and are the same for all materials:
+penalize deviations of the parameters \(\alpha\), \(\beta\), and \(\gamma\) from the parameters of the common regression \(\hat{\varphi}^{(1)}_u = \left(\hat{\beta}^{(1)}_u, \hat{\gamma}^{(1)}_u\right)\).
+
+The weights of these terms are chosen empirically to achieve a good trade-off and are the same for all materials. Their values are
 
 $$
-W_{T_a} = 20, \quad W_{T_r} = 1, \quad W_{T_d} = 4000\,\mathrm{yr}^2, \quad W_{D_\sigma} = 10, \quad W_{D_\xi} = 7.5, \quad W_{D_\gamma} = 0.025.
+W_{T_a} = 20, \quad W_{T_r} = 1, \quad W_{T_d} = 4000\,\mathrm{yr}^2, \quad W_{D_\alpha} = 10, \quad W_{D_\beta} = 7.5, \quad W_{D_\gamma} = 0.025.
 $$
 
-The growth rate remains constrained to be non-negative, so the regional curves do not decrease with growing GDP per capita. The optimization results in an adapted logistic function for each region and end-use category, which balances similarity to inter-regional data and continuation of regional historical trends. Since the saturation level is penalized for deviating from the common value, regional disparities in per-capita in-use stocks narrow over time.
+As in Step 1, the growth rate is constrained to be non-negative, so the regional curves do not decrease with growing GDP per capita. The optimization results in an adapted logistic function for each region and end-use category, which balances similarity to inter-regional data and continuation of regional historical trends. Since the saturation level is penalized for deviating from the common value, regional disparities in per-capita in-use stocks narrow over time.
 
 After this step, the regional curves are multiplied by the scenario parameter `stock_factor`, which allows scenarios with lower or higher stocks than in the baseline.
 
 ### Step 3: Transition smoothing
 
-Since deviations from historical data are only a soft criterion in Step 2, the adapted logistic curves may differ slightly from the most recent historical data, both in terms of absolute stock values and growth rates. A smooth transition from historical data to the regressed future trajectories is therefore applied. The same procedure is also applied to in-use stock inflows and to trade. It is therefore described in a generic notation, applied separately to each region and category: \(h(t)\) denotes the historical data up to the last historical year \(t_0\), \(s(t)\) the target ("set point"), and \(y(t)\) the smoothed transition. One or two dots denote first and second time derivatives. For the stocks, \(h(t) = \tilde{h}_{r,u}(t)\), \(s(t) = f^{(2)}_{r,u}(t)\), and \(y(t) = f^{(3)}_{r,u}(t)\).
+Since Step 2 does not guarantee an exact match of value and derivative to historical data, a blending procedure from historical data \(\tilde{h}_{r,u}(t)\) to the logistic curve \(f^{(2)}_{r,u}(t)\) is performed.
 
-The smoothed function \(y(t)\) is obtained by solving an initial value problem with the initial conditions \(y(t_0) = h(t_0)\) and \(\dot{y}(t_0) = v_0\), where the initial slope \(v_0\) is estimated from the recent historical trend. Its second derivative is determined by a critically damped PD controller, which drives \(y(t)\) towards its target \(s(t)\) with one term proportional to the difference in the function value ("P") and one proportional to the difference in the derivative ("D"):
+The same procedure is later also applied to in-use stock inflows (see [In-use stock inflow smoothing](#in-use-stock-inflow-smoothing)) and to trade (see [Transition smoothing](#transition-smoothing)). It is therefore described in a generic notation, applied separately to each region and category: \(h(t)\) denotes the historical data up to the last historical year \(t_0\), the target value is labeled \(s(t)\) (\(s\) as in "set point", another term for target in this context), and the smoothed transition is labeled \(y(t)\). One or two dots denote first and second time derivatives \(\dot{y}(t) = \frac{dy}{dt}\) and \(\ddot{y}(t) = \frac{d^2 y}{dt^2}\).
+
+For the stocks, this notation means that \(h(t) = \tilde{h}_{r,u}(t)\), \(s(t) = f^{(2)}_{r,u}(t)\), and \(y(t) = f^{(3)}_{r,u}(t)\).
+
+The blending procedure is carried out in the time domain. The smoothed function \(y(t)\) is obtained by solving an initial value problem (a differential equation) with initial conditions \(y(t_0) = h(t_0)\) and \(\dot{y}(t_0) = v_0\), where the initial slope \(v_0\) is estimated from the recent historical trend. Its second derivative is controlled as described below, and its function value and first derivative are determined by time integration.
+
+The second derivative is determined to drive the smoothed function \(y(t)\) towards its target \(s(t)\). To this end, a critically damped PD controller is used, which means that the second derivative has two terms: one is proportional to the difference in the function value (the "P" in "PD", as in "proportional"), whereas the other is proportional to the difference in the derivative (the "D" in "PD", as in "derivative").
+
+The resulting differential equation then reads
 
 $$
 \ddot{y}(t) = -2k \left( \dot{y}(t) - \dot{s}(t^*) \right) - k^2 \left( y(t) - s(t) \right).
 $$
 
-The damping factor \(k = 4.74 / \tau\) determines the convergence speed: a step change in \(s\) is reduced by 95 % within the approaching time \(\tau\). The differential equation is solved with a semi-implicit (symplectic) Euler scheme with a time step of \(\Delta t = 1\) year, starting at \(t = t_0\):
+The constant \(k\) is a damping factor which determines the convergence speed. It is set such that in a static problem with \(\dot{s}(t) = 0\) and \(\dot{y}(t_0) = 0\), the difference \(y(t) - s(t)\) is reduced by 95 % within a pre-defined approaching time \(\tau\), which gives \(k = 4.74 / \tau\). The approaching time is chosen between 30 and 65 years (see below). The asterisk \(t^*\) is part of a look-ahead modification described below.
+
+The differential equation is solved with a semi-implicit (symplectic) Euler scheme, that is by starting at \(t = t_0\) and executing the following three assignments year by year:
 
 $$
 \begin{aligned}
-\ddot{y}(t) &= -2k \left( \dot{y}(t) - \dot{s}(t^*) \right) - k^2 \left( y(t) - s(t) \right), \\
+\ddot{y}(t) &= -2k \left( \dot{y}(t) - \dot{s}\left((t + \Delta t)^*\right) \right) - k^2 \left( y(t) - s(t + \Delta t) \right), \\
 \dot{y}(t + \Delta t) &= \dot{y}(t) + \ddot{y}(t) \, \Delta t, \\
 y_p(t + \Delta t) &= y(t) + \dot{y}(t + \Delta t) \, \Delta t.
 \end{aligned}
 $$
 
-The preliminary value \(y_p\) is then nudged towards the target:
+Here, \(\Delta t\) is the time step width, one year in this case. The target and its derivative are evaluated at the end of the time step. The value \(y_p(t)\) is the preliminary smoothed function. The actual smoothed function \(y(t)\) is finally obtained through the nudging procedure
 
 $$
-y(t + \Delta t) = \alpha(t + \Delta t) \, s(t + \Delta t) + \left(1 - \alpha(t + \Delta t)\right) y_p(t + \Delta t),
-\qquad
-\alpha(t) = 1 - \exp\left(-\lambda(t) \, \Delta t\right),
-\qquad
-\lambda(t) = \frac{3 \ln 20}{\tau} \left( \frac{t - t_0}{\tau} \right)^2.
+y(t + \Delta t) = \theta(t + \Delta t) \, s(t + \Delta t) + \left(1 - \theta(t + \Delta t)\right) y_p(t + \Delta t)
 $$
 
-The nudging rate \(\lambda(t)\) increases over time to ensure complete convergence of the smoothed function to the target. It is chosen such that the nudging alone would reduce the difference \(y(t) - s(t)\) by 95 % within \(\tau\). (In control theory, an integral term is often added to the PD controller for complete convergence; here, this led to oscillations of the smoothed function.)
+with the nudging factor
 
-Since the target \(s(t)\) is known for all years in advance, its future development can be used: the derivative \(\dot{s}\) is evaluated at a later time \(t^* = t + c(t)\), where the look-ahead \(c(t)\) decreases linearly from five years to zero within \(\tau / 2\). This reduces overshoots of the smoothed function when the target approaches saturation.
+$$
+\theta(t) = 1 - \exp\left(-\rho(t) \, \Delta t\right),
+\qquad
+\rho(t) = \frac{\lambda}{\tau} \left( \frac{t - t_0}{\tau} \right)^2.
+$$
 
-For the in-use stocks, the approaching time is \(\tau = 50\) years, and the initial slope \(v_0\) is the slope over a window of recent historical years that depends on the product lifetime: from 10 years for lifetimes of 3 years or less to 1 year for lifetimes of 30 years or more.
+The nudging rate \(\rho(t)\) increases over time to accelerate the complete convergence of the smoothed function to the target function. The coefficient \(\lambda = 3 \ln 20\) is chosen such that the nudging alone would reduce the difference \(y(t) - s(t)\) by 95 % within \(\tau\). In control theory, an integration term is often added to the PD controller to achieve complete convergence, making it a PID controller. In the present case, this led to oscillations in the smoothed function, which is why a nudging procedure was used instead.
+
+Since the set point \(s(t)\) is known a priori for all years, its future development over time can be used by the algorithm. In particular, the derivative \(\dot{s}\) is evaluated at a later time than \(t\), i.e., at \(t^* = t + c(t)\), where the look-ahead \(c(t)\) decreases linearly from five years to zero within \(\tau / 2\). This lessens overshoots of the smoothed function if the target function nears saturation.
+
+For the in-use stocks, the approaching time is \(\tau = 50\) years. The initial slope \(v_0\) is the slope of a linear fit over the last \(n\) historical years, where \(n\) depends on the mean lifetime of the end-use category: it decreases from 10 years for lifetimes of 3 years or less to 1 year for lifetimes of 30 years or more, interpolated over the logarithm of the lifetime.
 
 ### Denormalization
 
-Finally, the smoothed normalized per-capita stocks \(f^{(3)}_{r,u}(t)\) are multiplied by the end-use-specific saturation level \(\sigma_u\) and by the population of region \(r\) to obtain the extrapolated in-use stock of each region and end-use category.
+Finally, the smoothed normalized per-capita stocks \(f^{(3)}_{r,u}(t)\) are multiplied with the end-use-specific saturation level \(\alpha_u\) and with the population of region \(r\) to obtain the in-use stock extrapolation for each region and end-use category.
 
 ### In-use stock inflow smoothing
 
-The in-use stock inflow is first computed from the extrapolated stock with a stock-driven dynamic stock model. As this can cause abrupt changes of the inflow after the last historical year, the transition smoothing is also applied to the inflow, with \(h(t)\) the historical inflow, \(s(t)\) the inflow from the stock-driven model, and \(y(t)\) the smoothed inflow. Negative values of the smoothed inflow are set to zero, and the in-use stock is recomputed from the smoothed inflow with an inflow-driven dynamic stock model. The resulting stock therefore deviates slightly from the stock extrapolation.
+The in-use stock inflow is first computed from the extrapolated stock with a stock-driven dynamic stock model. As this can cause abrupt changes of the inflow at \(t_0\), the transition smoothing of [Step 3](#step-3-transition-smoothing) is applied to the inflow, with \(h(t)\) the historical inflow, \(s(t)\) the inflow from the stock-driven model, and \(y(t)\) the smoothed inflow. Negative values of the smoothed inflow are set to zero, and the in-use stock is recomputed from the smoothed inflow with an inflow-driven dynamic stock model. The resulting stock therefore deviates slightly from the stock extrapolation.
 
 For the inflow, the approaching time is set with the scenario parameter `flow_approaching_time` (default: 65 years), and the initial slope is determined by a weighted linear regression over the most recent historical years, with weights increasing linearly towards the last historical year. The number of years is set with the scenario parameter `n_trend_years` (default: 12). For China, where steel and cement demand recently peaked, the default scenarios use an approaching time of 30 years and a trend of 2 years for steel and cement.
 
@@ -187,6 +217,10 @@ REMIND-MFA represents trade through markets at different stages of each material
 
 For the extrapolation, in each trade market, the share of imports in a region's demand is kept constant in the future. In other words, imports are assumed to grow in proportion to demand. Similarly, the share of a region's production that is exported is kept constant, such that exports grow in proportion to production. Several modifications are made to this general rule, as described in the following.
 
+For trade extrapolation, a heuristic was developed that produces plausible future scenarios. As a first step, trade flows of individual regions are extrapolated into the future separately. In a second step, imports and exports are corrected to achieve global market clearing.
+
+In the following, an independent notation is used, such that symbols also occurring in [Stock extrapolation](#stock-extrapolation) do not denote the same variables.
+
 ### Regional extrapolation
 
 Regionally, a trade market fulfils the mass balance
@@ -195,53 +229,73 @@ $$
 p_r(t) + i_r(t) = e_r(t) + d_r(t),
 $$
 
-where \(p\) denotes local production, \(i\) imports, \(e\) exports, and \(d\) local demand. (The symbols of this section are independent of those of the stock extrapolation.)
+where \(p\) denotes local production, \(i\) denotes imports, \(e\) denotes exports, and \(d\) denotes local demand. Here, \(t\) is the year and \(r\) is the region.
 
-In the future MFA, the value chain from material production to end use is calculated backwards, starting with the demand for end-use goods. For the end-use product market, local demand is therefore known, and imports, exports, and local production have to be calculated together to fulfil the mass balance. After calculating the local raw material demand from the local production of end-use goods, the same applies to the raw material market. For scrap or waste markets, on the other hand, the supply is known (from the outflow of the in-use stock and collection rates), and imports, exports, and local "demand" have to be calculated together.
+In the future MFA, the production value chain from material production to end use is calculated backward, starting with end-use goods demand. This means that first, local demand for end-use products is given, and imports, exports, and local production of end-use products have to be calculated together to fulfil the mass balance. Similarly, after calculating local raw material demand from local production of end-use goods, this local demand is known for the raw material trade market as well, and imports, exports, and local production of raw materials have to be calculated together to fulfil the mass balance. For scrap or waste markets, on the other hand, supply is known (from the outflow of the in-use stock and collection rates). So for this stage, the local "production" is known, and imports, exports, and local "demand" have to be calculated together.
 
-As reference values for the extrapolation, \(i_r(t_0)\), \(e_r(t_0)\), \(d_r(t_0)\), and \(p_r(t_0)\), a weighted average over the last five historical years is used, to avoid extrapolating from a single year which might be an outlier.
+As reference values for the extrapolation, \(i_r(t_0)\), \(e_r(t_0)\), \(d_r(t_0)\), and \(p_r(t_0)\), a weighted average over the last five historical years is used, with weights increasing linearly towards the last historical year \(t_0\). This avoids extrapolating from a single year which might be an outlier.
 
 ### Basic scaling
 
-In the demand-driven case, imports and domestically produced goods are often treated as substitutes, so the import share is kept constant. Similarly, the share of locally produced goods that is exported stays approximately constant:
+Let us first consider the demand-driven case. Since imports and domestically produced goods are often treated as substitutes, it is a natural choice to keep the import share constant, i.e.
 
 $$
 \frac{i_r(t)}{d_r(t)} = \frac{i_r(t_0)}{d_r(t_0)},
-\qquad
+$$
+
+where \(t_0\) is the last historical time step. Similarly, the share of locally produced goods that is exported may stay approximately constant, which leads to the scaling
+
+$$
 \frac{e_r(t)}{p_r(t)} = \frac{e_r(t_0)}{p_r(t_0)}.
 $$
 
 ### Scaling modification for increasing demand or production
 
-Regions with still very low GDP and therefore low domestic demand and production sometimes have high import or export shares, partly due to lacking domestic supply or demand and partly due to lacking data. The import and export shares of such regions therefore converge towards the global average shares of the last historical year if demand or production increase strongly:
+An issue with this implementation is that regions with still very low GDP and therefore low domestic demand and production sometimes have high import and/or export shares, partly due to lacking domestic supply or demand and partly due to lacking data. We thus let the import and export shares of these regions converge toward the global average import and export shares at \(t_0\) if production or demand have very high relative increases.
+
+This is achieved with the formula
 
 $$
 i_r(t) = d_r(t) \left( \frac{i_r(t_0)}{d_r(t_0)} \right)^{1-\alpha} \left( \frac{\sum_{r'} i_{r'}(t_0)}{\sum_{r'} d_{r'}(t_0)} \right)^{\alpha}
 \qquad \text{for } d_r(t) \geq d_r(t_0),
 $$
 
-with a blending factor \(0 \leq \alpha \leq 1\), which depends on the relative change of demand through the quintic spline
+with a blending factor \(0 \leq \alpha \leq 1\), which is a function of the relative demand change, i.e., \(\alpha\left(d_r(t) / d_r(t_0)\right)\). In particular, we choose \(\alpha\) to be the quintic spline
 
 $$
-\alpha(\eta) = 6\eta^5 - 15\eta^4 + 10\eta^3,
-\qquad
-\eta = \min\left(1, \log_{50}\frac{d_r(t)}{d_r(t_0)}\right).
+\alpha(\delta) = 6\delta^5 - 15\delta^4 + 10\delta^3,
 $$
 
-The global share thus fully replaces the local one at a 50-fold increase of demand. Exports are scaled analogously with production, using the global export share and the relative change of production.
+with \(\delta\) being the logarithm of the relative demand change, capped at one:
+
+$$
+\delta = \min\left(1, \log_{50}\frac{d_r(t)}{d_r(t_0)}\right).
+$$
+
+The global share thus fully replaces the local one at a 50-fold increase of demand. Similarly, exports are scaled as
+
+$$
+e_r(t) = p_r(t) \left( \frac{e_r(t_0)}{p_r(t_0)} \right)^{1-\alpha} \left( \frac{\sum_{r'} e_{r'}(t_0)}{\sum_{r'} p_{r'}(t_0)} \right)^{\alpha}
+\qquad \text{for } p_r(t) \geq p_r(t_0),
+$$
+
+where \(\alpha\) is evaluated with the relative change of production, \(p_r(t) / p_r(t_0)\).
 
 ### Scaling modification for decreasing demand
 
-Regions with decreasing demand have standing production capacity, which lowers production costs, and often protectionist policies to safeguard these capacities. Exports are therefore assumed to stay constant in this case, while imports are still scaled proportionally with demand:
+For decreasing demand, a different phenomenon occurs: such regions have standing production capacity, which lowers production costs, and often protectionist policies to safeguard these capacities. We therefore assume that exports stay constant if production decreases, i.e.
 
 $$
-e_r(t) = e_r(t_0),
-\qquad
-i_r(t) = i_r(t_0) \frac{d_r(t)}{d_r(t_0)}
-\qquad \text{for } d_r(t) < d_r(t_0).
+e_r(t) = e_r(t_0) \qquad \text{for } p_r(t) < p_r(t_0),
 $$
 
-This mostly applies to cement and steel in China, where exports are not expected to decline despite a declining domestic demand.
+while imports are still scaled proportionally with demand as in the basic scaling, i.e.
+
+$$
+i_r(t) = i_r(t_0) \frac{d_r(t)}{d_r(t_0)} \qquad \text{for } d_r(t) < d_r(t_0).
+$$
+
+More generally, exports are never reduced below their reference value \(e_r(t_0)\). This mostly applies to cement and steel in China, where exports are not expected to decline despite a declining domestic demand.
 
 ### Re-export trade
 
@@ -249,44 +303,58 @@ Some regions have exports exceeding their domestic production (or imports exceed
 
 ### Solving for exports and production
 
-Imports only depend on the known demand and can therefore be calculated directly. Exports, on the other hand, depend on production, which in turn is determined from the mass balance and thus depends on exports. This equation system is solved by a fixed-point iteration, initialized with constant exports \(e_r(t) = e_r(t_0)\). In every iteration, the mass balance is solved for \(p_r(t)\), after which the exports are updated. Three iterations are used without a convergence criterion, which yields sufficient accuracy.
+Imports only depend on the known variable demand and can therefore be calculated directly. Exports, on the other hand, depend on production, which in turn is determined from the mass balance and thus depends on exports. This equation system is solved in a fixed-point iteration loop. This loop is initialized with constant exports, \(e_r(t) = e_r(t_0)\).
+
+In every iteration, the mass balance is solved for \(p_r(t)\), after which the export scaling is evaluated for \(e_r(t)\). This updated \(e_r(t)\) is then used for the next iteration. Three iterations are used without a convergence criterion, which yields sufficient accuracy.
 
 ### Steel scrap trade
 
-Steel scrap trade is calculated analogously, with the roles of imports and exports, as well as those of demand and production, swapped. Exports are calculated first and are scaled with the domestic scrap supply, including the modification for increasing supply. Imports are scaled with demand, including the modification for increasing demand, and are calculated together with demand by the fixed-point iteration. The modification for decreasing values also applies with swapped roles: exports decline proportionally with decreasing supply, while imports do not decline below their reference value.
+Steel scrap trade is calculated analogously to the other trade stages, with the difference that the roles of imports and exports as well as those of demand and production are flipped.
+
+This means that exports are calculated first. They are still scaled with production (here, the domestic scrap supply), as in the basic scaling, and with the modification for increasing supply. Imports are scaled with demand, as in the basic scaling, with the modification for increasing demand. Imports and demand are then calculated concurrently with a fixed-point iteration.
+The modification for decreasing values also applies with flipped roles: exports decline proportionally with decreasing supply, while imports do not decline below their reference value.
 
 ### Transition smoothing
 
-The transition smoothing described in [Step 3 of the stock extrapolation](#step-3-transition-smoothing) is applied to the extrapolated imports and exports before global balancing, with an approaching time of 65 years and an initial slope from a weighted linear regression over the last 12 historical years. Negative values of the smoothed trade flows are set to zero.
+The transition smoothing of [Step 3 of the stock extrapolation](#step-3-transition-smoothing) is applied to the extrapolated imports \(i_r(t)\) and exports \(e_r(t)\) before global balancing. For each, \(h(t)\) is the historical trade flow, \(s(t)\) the extrapolated trade flow, and \(y(t)\) the smoothed trade flow. The approaching time is 65 years, and the initial slope is determined by a weighted linear regression over the last 12 historical years, as for the in-use stock inflow. Negative values of the smoothed trade flows are set to zero.
 
 ### Global balancing
 
-Global market clearing requires that global exports equal global imports:
+Global market clearing prescribes that global exports equal global imports, i.e.
 
 $$
 \sum_r e_r(t) = \sum_r i_r(t).
 $$
 
-As this is not necessarily fulfilled after the extrapolation, imports and exports are scaled such that their global sums equal a common value \(g(t)\):
+This condition is not necessarily fulfilled after the extrapolation step. Therefore, imports and exports are multiplied such that their global sums have the same common value \(g(t)\) (defined below), i.e.
 
 $$
 e_r(t) = \tilde{e}_r(t) \frac{g(t)}{\sum_{r'} \tilde{e}_{r'}(t)},
 \qquad
-i_r(t) = \tilde{i}_r(t) \frac{g(t)}{\sum_{r'} \tilde{i}_{r'}(t)},
+i_r(t) = \tilde{i}_r(t) \frac{g(t)}{\sum_{r'} \tilde{i}_{r'}(t)}.
 $$
 
-where the tilde denotes values before scaling. For future trade, \(g(t)\) is the harmonic mean of global imports and exports:
+Here, the tilde accent denotes values before the scaling step, and the apostrophe is only added to the summing index \(r'\) so as not to be confused with the equation index \(r\).
+
+For future trades, the common value \(g(t)\) is determined as the harmonic mean of global imports and exports, i.e.
 
 $$
 g(t) = \frac{2}{1 / \sum_r \tilde{e}_r(t) + 1 / \sum_r \tilde{i}_r(t)}
 \qquad \text{for } t > t_0.
 $$
 
-Balancing is also performed for historical trade, since exogenous import and export data do not always sum to the same global values. Assuming that trade volumes are rather under-reported than over-reported, the maximum of global imports and exports is used for steel and plastics. For cement, historical trade is balanced to global imports.
+The above balancing is also performed for historical trades, as exogenous import and export data from the literature do not always sum to the same global values. For steel and plastics, it is assumed that trade volumes are rather under-reported than over-reported, such that the maximum is used for the global common sum instead, i.e.
+
+$$
+g(t) = \max\left( \sum_r \tilde{e}_r(t), \; \sum_r \tilde{i}_r(t) \right)
+\qquad \text{for } t \leq t_0.
+$$
+
+For cement, historical trade is balanced to global imports.
 
 ### Scenario trade factor
 
-After balancing, imports and exports are multiplied by the scenario parameter `trade_factor`. If the factor differs between regions, global imports and exports are no longer equal. Since trade requires both a buyer and a seller, the global trade is then limited to the smaller of both, and the flows of the larger side are scaled down proportionally. Finally, the net imports of each region are capped at its domestic demand (or supply), so that no domestic flow becomes negative.
+After balancing, imports and exports are multiplied by the scenario parameter `trade_factor`. If the factor differs between regions, global imports and exports are no longer equal. Since trade requires both a buyer and a seller, the global trade is then limited to the smaller of both, and the flows of the larger side are scaled down proportionally. Finally, the net imports of each region are capped at its domestic demand (for scrap trade, the net exports at the domestic supply), so that no domestic flow becomes negative.
 
 ### Trade adjustments
 
