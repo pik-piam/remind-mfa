@@ -18,11 +18,13 @@ nav:
 theme: readthedocs
 plugins:
   - search
+  - drawio
   - include-markdown
   - bibtex:
       bib_file: "docs/all_refs.bib"
       csl_file: "docs/apa.csl"
 markdown_extensions:
+  - attr_list
   - footnotes
   - pymdownx.arithmatex:
       generic: true

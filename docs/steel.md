@@ -6,7 +6,7 @@ The steel model builds on the common framework described in [Methodology](method
 
 The steel MFA is shown in the flowchart below. Production covers the stages from crude steel production through forming and manufacturing to final goods. Circular flows reflect the widespread recycling of steel scrap, representing scrap generation at three stages along the life cycle: forming, manufacturing, and end-of-life. Recycling reintroduces scrap into production, but the share of scrap in production is limited, while excess scrap accumulates in a separate stock.
 
-![Flowchart of the prospective steel MFA system](img/steel_layout.png)
+![Flowchart of the prospective steel MFA system](img/drawio/steel.drawio){ page="Page-1" }
 *Flowchart of the prospective steel MFA system. Dimensions are given in brackets at the flows. Source: Supplementary Information to [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Dimensions

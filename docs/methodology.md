@@ -18,7 +18,7 @@ A simplified common layout illustrating the general structure of the flows, proc
 
 The layouts of the three material models are shown in Figure 3. They are more complex than the common layout and tailored to each material's specifics. Dimensions are given in brackets at the flows, and details are described on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models.
 
-![Layouts and system definition for the three material MFA models](img/fig3_material_layouts.png)
+![Layouts and system definition for the three material MFA models](img/drawio/all.drawio){ page="Page-1" }
 *Figure 3: Layouts and system definition for the three material MFA models. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Model steps
