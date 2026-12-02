@@ -8,19 +8,19 @@
   GDP per capita (PPP) above which regions keep their own splits.
 - **`clinker_ratio`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Clinker-to-cement mass ratio, per region.
+  Mass share of clinker in newly produced cement.
 - **`cement_ratio`**\
   *Type: extrapolation (linear); Dimensions: r, m*\
-  Mass share of cement in newly produced construction materials, per region and material.
+  Mass share of cement in newly produced construction materials (concrete/mortar).
 - **`lifetime_mean`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Mean lifetime of cement stocks, per region.
+  Mean lifetime of cement stocks.
 - **`lifetime_std`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Standard deviation of the lifetime of cement stocks, per region.
+  Standard deviation of the lifetime of cement stocks.
 - **`reuse_share`**\
   *Type: extrapolation (linear); Dimensions: r, m*\
-  Share of end-of-life construction materials that is reused, per region and material.
+  Share of end-of-life construction materials that is reused.
 
 ### Cement (bottom-up module)
 
@@ -32,10 +32,10 @@
   Split of residential floor area into single-family and multi-family homes.
 - **`structure_split`**\
   *Type: extrapolation (poly_mix); Dimensions: r, b, s*\
-  Split of building end uses into structure types, per region.
+  Split of residential and commercial building end uses into structure types.
 - **`min_timber_share`**\
   *Type: array; Dimensions: r*\
   Minimum share of timber buildings the structure split converges to.
 - **`concrete_building_mi`**\
   *Type: extrapolation (linear); Dimensions: r, b, s*\
-  Material intensity of concrete (t/m2), per region, building end use and structure.
+  Concrete intensity of floor area (t/m2).
