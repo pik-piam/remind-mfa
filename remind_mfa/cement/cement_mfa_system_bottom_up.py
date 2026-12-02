@@ -100,11 +100,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         prm = self.parameters
         stk = self.stocks
 
-        stock = self.calc_gross_floorspace(prm)
-        stock[{"t": [y for y in stock.dims["t"].items if y < 2000]}] = (
-            0  # TODO remove once mrmfa is fixed
-        )
-        stk["floorspace"].stock = stock
+        stk["floorspace"].stock = self.calc_gross_floorspace(prm)
         self.set_prms_and_compute(stk["floorspace"])
 
     def compute_bottom_up_stock(self) -> fd.FlodymArray:
