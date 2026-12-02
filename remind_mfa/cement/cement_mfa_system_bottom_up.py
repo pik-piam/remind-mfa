@@ -70,15 +70,19 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """
         Perform all computations for the MFA system.
         The building split and MI parameters for the bottom-up MFA should ultimately set the inflow,
-        but the data only describes the splits/mi of the current stock of the bottom-up MFA.
+        but the data only describes the splits/MI of the current floorspace stock.
         Here, we assume a constant split/MI in the historical period, which will rebuild
-        the recently observed stock. Thereafter (in future), scenario-adjusted split/MI
-        are applied to the inflow, and the stock is computed from there.
+        the historical bottom-up stock. For the future, scenario-adjusted inflow splits/MIs
+        are applied to the inflow, and the bottom-up stock is computed from there.
+
         Implementation approach:
         1. Compute the floorspace inflow (both historical and future) from the floorspace
            stock (common end uses c).
         2. Apply the residential type split, structure split and MI to the floorspace inflow and
-           calculate the inflow-driven DSM to get the bottom-up concrete stock (b, s).
+           calculate the inflow-driven DSM to get the bottom-up concrete stock (b, s). For the
+           historical period, this is the same as simply applying the splits/MI directly to the
+           historical floorspace. For the future, this correctly applies the scenario-adjusted
+           inflow splits/MI.
         3. Extend the td inflow (from `td_use`, end uses u) to extended end uses and
            structures (e, s) and calculate the inflow-driven DSM to get the extended td stock.
         4. Combine the extended td stock with the bu concrete stock, which transitions smoothly
