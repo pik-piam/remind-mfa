@@ -2,10 +2,10 @@
 
 - **`waste_imports`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Plastic waste imports, per region.
+  Plastic waste imports.
 - **`waste_exports`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Plastic waste exports, per region.
+  Plastic waste exports.
 - **`collection_rate`**\
   *Type: extrapolation (converge_quadratic); Dimensions: r*\
   Share of non-reused end-of-life plastics that is collected for sorting.
@@ -14,10 +14,10 @@
   Share of collected waste that is landfilled.
 - **`mechanical_recycling_rate`**\
   *Type: extrapolation (converge_quadratic); Dimensions: r*\
-  Share of collected waste that is mechanically recycled.
+  Share of collected waste sent for mechanical recycling.
 - **`chemical_recycling_rate`**\
   *Type: extrapolation (hermite); Dimensions: r*\
-  Share of collected waste that is chemically recycled.
+  Share of collected waste sent for chemical recycling.
 - **`bio_production_rate`**\
   *Type: extrapolation (hermite); Dimensions: r*\
   Share of primary HVC production from bio-based feedstock.
@@ -32,4 +32,4 @@
   Polymer shares of the in-use stock inflow; held at the last historical value.
 - **`reuse_share`**\
   *Type: extrapolation (linear); Dimensions: r, u*\
-  Share of end-of-life products that is reused, per region and end use.
+  Share of end-of-life products that is reused.

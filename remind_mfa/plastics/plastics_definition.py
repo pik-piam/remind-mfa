@@ -283,17 +283,17 @@ def get_plastics_definition(cfg: PlasticsCfg, historical: bool) -> RemindMFADefi
 # fmt: off
 scenario_parameters = [
     ExtrapolationDefinition(name="waste_imports", dim_letters=("r",),
-                            description="Plastic waste imports, per region."),
+                            description="Plastic waste imports."),
     ExtrapolationDefinition(name="waste_exports", dim_letters=("r",),
-                            description="Plastic waste exports, per region."),
+                            description="Plastic waste exports."),
     ExtrapolationDefinition(name="collection_rate", dim_letters=("r",), blending_function="converge_quadratic",
                             description="Share of non-reused end-of-life plastics that is collected for sorting."),
     ExtrapolationDefinition(name="landfill_rate", dim_letters=("r",), blending_function="converge_quadratic",
                             description="Share of collected waste that is landfilled."),
     ExtrapolationDefinition(name="mechanical_recycling_rate", dim_letters=("r",), blending_function="converge_quadratic",
-                            description="Share of collected waste that is mechanically recycled."),
+                            description="Share of collected waste sent for mechanical recycling."),
     ExtrapolationDefinition(name="chemical_recycling_rate", dim_letters=("r",), blending_function="hermite",
-                            description="Share of collected waste that is chemically recycled."),
+                            description="Share of collected waste sent for chemical recycling."),
     ExtrapolationDefinition(name="bio_production_rate", dim_letters=("r",), blending_function="hermite",
                             description="Share of primary HVC production from bio-based feedstock."),
     ExtrapolationDefinition(name="daccu_production_rate", dim_letters=("r",), blending_function="hermite",
@@ -303,6 +303,6 @@ scenario_parameters = [
     ExtrapolationDefinition(name="polymer_shares_use_inflow",
                             description="Polymer shares of the in-use stock inflow; held at the last historical value."),
     ExtrapolationDefinition(name="reuse_share", dim_letters=("r", "u"), create_new=True,
-                            description="Share of end-of-life products that is reused, per region and end use."),
+                            description="Share of end-of-life products that is reused."),
 ]
 # fmt: on

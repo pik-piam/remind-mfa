@@ -14,10 +14,10 @@
   Characteristic timescale in years of the critically damped blend of in-use stock inflows from historical trends to future values
 - **`stock_factor`**\
   *Type: extrapolation (linear); Dimensions: r*\
-  Scaling factor on the extrapolated in-use stock per capita, per region.
+  Scaling factor on the extrapolated in-use stock per capita.
 - **`trade_factor`**\
   *Type: extrapolation (poly_mix); Dimensions: r*\
-  Scaling factor on future imports and exports, per region.
+  Scaling factor on future imports and exports.
 - **`lifetime_factor_nature`**\
   *Type: extrapolation (poly_mix); Dimensions: r, u*\
   Lifetime extension factor of new age-cohorts (nature).
