@@ -53,7 +53,11 @@ To meet these two requirements, a three-step stock extrapolation algorithm is us
 
 ### Regression function and normalization
 
-In-use stock per capita for each region and end-use category is regressed on the logarithm of GDP per capita using a logistic function. Future GDP and population trajectories are taken from the SSPs [@dellink_long-term_2017], which ensures consistency of material demand trajectories with the socioeconomic scenario. Since material consumption shows signs of saturation, at least for steel and cement, the s-shaped logistic function is used, which is a common choice in the literature [@Deng23].
+In-use stock per capita for every end-use category is regressed on the logarithm of GDP per capita using a logistic function. Future GDP and population trajectories are taken from the SSPs [@dellink_long-term_2017], which ensures consistency of material demand trajectories with scenario variations there. Since material consumption shows signs of saturation, at least for steel and cement, the s-shaped logistic function is chosen to model in-use material stock developments. It is a common choice in the literature [@Deng23]. The asymptotic total in-use material per capita is prescribed from expert judgement ("saturation level", i.e. the upper asymptote). For the default scenarios, the prescribed values are 2 t/cap for plastics, 10 t/cap for steel, and 180 t concrete/cap for cement, which corresponds to about 24 t cement/cap at historical cement ratios. These are the only required material-specific scenario assumptions (one scalar value per material).
+
+#### Equations
+
+In-use stock per capita for each region and end-use category is regressed on the logarithm of GDP per capita using a logistic function.
 
 To fix conventions, let \(L(p, x)\) be the logistic curve over \(x\) parametrized by \(p = (\alpha, \beta, \gamma)\), that is
 
@@ -73,7 +77,7 @@ The logistic function is the default regression function. Alternatives can be se
 
 In the following, \(t\) denotes the time variable (year), \(r\) indexes the region, and \(u\) indexes the end-use category.
 
-The saturation level \(\alpha_{\mathrm{tot}}\) of the total in-use stock per capita is prescribed for each material from expert judgement with the scenario parameter `saturation_level`. For the default scenarios, the values are 2 t/cap for plastics, 10 t/cap for steel, and 180 t concrete/cap for cement, which corresponds to about 24 t cement/cap at historical cement ratios. These are the only required material-specific assumptions of the stock extrapolation (one scalar value per material). We multiply \(\alpha_{\mathrm{tot}}\) with lifetime-weighted prescribed limit end-use inflow shares \(\sigma_u\) to obtain the saturation level \(\alpha_u\) for each end-use category \(u\), i.e.,
+The saturation level \(\alpha_{\mathrm{tot}}\) of the total in-use stock per capita is prescribed for each material with the scenario parameter `saturation_level`. We multiply \(\alpha_{\mathrm{tot}}\) with lifetime-weighted prescribed limit end-use inflow shares \(\sigma_u\) to obtain the saturation level \(\alpha_u\) for each end-use category \(u\), i.e.,
 
 $$
 \alpha_u = \alpha_{\mathrm{tot}} \, \sigma_u.
@@ -84,6 +88,10 @@ The limit end-use inflow shares are the end-use shares of the stock inflow in th
 The predictor \(x_r(t)\) is the standardized base-10 logarithm of the GDP per capita of region \(r\) (strictly speaking, the GDP per capita is divided by 1 USD/cap to make it unitless before taking the logarithm): the mean over all regions and years is subtracted, and the result is divided by \(\log_{10}(10^5) - \log_{10}(10^3) = 2\). GDP per capita is accumulated over time, i.e., the maximum of all previous years is used, to prevent stocks from shrinking in times of decreasing GDP per capita.
 
 ### Step 1: Common regression
+
+The regression of the two remaining free parameters of the logistic function (growth rate, setting the curve steepness, and horizontal offset, shifting it along the GDP axis) is applied separately by end-use category, but jointly for all regions. It is shown as the blue line in Figure 2.
+
+#### Equations
 
 We first calculate the common regression for normalized per-capita in-use stocks \(f^{(1)}_{r,u}(t)\) (where the superscript \((1)\) indicates Step 1 of the stock extrapolation procedure) using
 
@@ -97,9 +105,13 @@ $$
 \hat{\varphi}^{(1)}_u = \arg\min_{\varphi} \sum_{t,r} \left( w_r(t) \left( \tilde{L}\left(\varphi, x_r(t)\right) - \tilde{h}_{r,u}(t) \right) \right)^2
 $$
 
-are the reduced parameters minimizing the \(L^2\)-distance from the historical stocks, with GDP shares \(w_r(t)\) as region weights. The sum runs over all historical years and regions. The parameters are thus regressed separately by end-use category, but jointly for all regions. The growth rate is constrained to be non-negative.
+are the reduced parameters minimizing the \(L^2\)-distance from the historical stocks, with GDP shares \(w_r(t)\) as region weights. The sum runs over all historical years and regions. The growth rate is constrained to be non-negative.
 
 ### Step 2: Regional adaptation
+
+The parameters of the logistic function (saturation level, growth rate and offset) are altered regionally, to ensure consistency with historical trends, while still using knowledge about historically observed relationships of material stocks over GDP per capita. The adapted parameters are obtained by minimizing a penalty function over the adapted parameters, including penalty terms for (1) deviations of the parameters from the common regression, (2) deviations of the logistic function with the adapted parameters from recent historical data and its growth trend. The optimization results in an adapted logistic function for each region and end-use category (orange line in Figure 2), which balances similarity to inter-regional data and continuation of regional historical trends.
+
+#### Equations
 
 In this step, we vary the parameter set from Step 1 by region. This step aims to balance continuation of historical in-use stock development trends with limited deviation from the common regression in Step 1.
 
@@ -147,11 +159,15 @@ $$
 W_{T_a} = 20, \quad W_{T_r} = 1, \quad W_{T_d} = 4000\,\mathrm{yr}^2, \quad W_{D_\alpha} = 10, \quad W_{D_\beta} = 7.5, \quad W_{D_\gamma} = 0.025.
 $$
 
-As in Step 1, the growth rate is constrained to be non-negative, so the regional curves do not decrease with growing GDP per capita. The optimization results in an adapted logistic function for each region and end-use category, which balances similarity to inter-regional data and continuation of regional historical trends. Since the saturation level is penalized for deviating from the common value, regional disparities in per-capita in-use stocks narrow over time.
+As in Step 1, the growth rate is constrained to be non-negative, so the regional curves do not decrease with growing GDP per capita. Since the saturation level is penalized for deviating from the common value, regional disparities in per-capita in-use stocks narrow over time.
 
 After this step, the regional curves are multiplied by the scenario parameter `stock_factor`, which allows scenarios with lower or higher stocks than in the baseline.
 
 ### Step 3: Transition smoothing
+
+Since differences from historical data are a soft criterion in the regional adaptation step, the adapted logistic curves may differ slightly from most recent historical data points both in terms of absolute stock values and growth rates. A smooth transition from historical data to the regressed future trajectories (green line in Figure 2) is therefore applied. The growth rate of the latest historical stock is also taken into consideration, to avoid jumps in stock inflow and, consequently, production. After running the stock-driven dynamic stock model, the same transition smoothing is applied to the stock inflows, followed by an inflow-driven run of the dynamic stock model.
+
+#### Equations
 
 Since Step 2 does not guarantee an exact match of value and derivative to historical data, a blending procedure from historical data \(\tilde{h}_{r,u}(t)\) to the logistic curve \(f^{(2)}_{r,u}(t)\) is performed.
 
@@ -215,7 +231,7 @@ For the inflow, the approaching time is set with the scenario parameter `flow_ap
 
 REMIND-MFA represents trade through markets at different stages of each material's supply chain, e.g. raw materials, end-use products, and scrap or waste. Bilateral trade is not represented; only aggregate imports and exports are tracked for each region, but not the trade partners ("pool trade"). In the raw material and end-use product trade extrapolations, the respective future demand is prescribed, so that the resulting trade volumes only influence the regional distribution of production. For steel scrap trade, supply is prescribed instead. Plastic waste trade is not extrapolated, but set exogenously in the scenario definition.
 
-For the extrapolation, in each trade market, the share of imports in a region's demand is kept constant in the future. In other words, imports are assumed to grow in proportion to demand. Similarly, the share of a region's production that is exported is kept constant, such that exports grow in proportion to production. Several modifications are made to this general rule, as described in the following.
+For the extrapolation, in each trade market, the share of imports in a region's demand is kept constant in the future. In other words, imports are assumed to grow in proportion to demand. Similarly, the share of a region's production that is exported is kept constant, such that exports grow in proportion to production. Several modifications are made to this general rule to account for cases where it falls short, as described in the following.
 
 For trade extrapolation, a heuristic was developed that produces plausible future scenarios. As a first step, trade flows of individual regions are extrapolated into the future separately. In a second step, imports and exports are corrected to achieve global market clearing.
 
@@ -251,6 +267,10 @@ $$
 
 ### Scaling modification for increasing demand or production
 
+In some lower-income regions, current demands are very low and are projected to grow by several orders of magnitude. In these regions, historical trade shares have limited predictive power for the future; future trade shares are therefore informed by a mix of regional and global historical shares.
+
+#### Equations
+
 An issue with this implementation is that regions with still very low GDP and therefore low domestic demand and production sometimes have high import and/or export shares, partly due to lacking domestic supply or demand and partly due to lacking data. We thus let the import and export shares of these regions converge toward the global average import and export shares at \(t_0\) if production or demand have very high relative increases.
 
 This is achieved with the formula
@@ -283,6 +303,10 @@ where \(\alpha\) is evaluated with the relative change of production, \(p_r(t) /
 
 ### Scaling modification for decreasing demand
 
+Regions with shrinking demand and production often have existing written-off production facilities, such that they can be expected to produce at relatively low cost. In these regions, exports are therefore kept constant instead of declining in proportion to production. This modification mostly applies to cement and steel in China, where despite a declining demand, exports are not expected to decline.
+
+#### Equations
+
 For decreasing demand, a different phenomenon occurs: such regions have standing production capacity, which lowers production costs, and often protectionist policies to safeguard these capacities. We therefore assume that exports stay constant if production decreases, i.e.
 
 $$
@@ -295,7 +319,7 @@ $$
 i_r(t) = i_r(t_0) \frac{d_r(t)}{d_r(t_0)} \qquad \text{for } d_r(t) < d_r(t_0).
 $$
 
-More generally, exports are never reduced below their reference value \(e_r(t_0)\). This mostly applies to cement and steel in China, where exports are not expected to decline despite a declining domestic demand.
+More generally, exports are never reduced below their reference value \(e_r(t_0)\).
 
 ### Re-export trade
 
@@ -316,9 +340,17 @@ The modification for decreasing values also applies with flipped roles: exports 
 
 ### Transition smoothing
 
+The transition from recent historical to future trends of both imports and exports is smoothed using the same algorithm as for stocks and stock inflows, as described in [Step 3 of the stock extrapolation](#step-3-transition-smoothing).
+
+#### Details
+
 The transition smoothing of [Step 3 of the stock extrapolation](#step-3-transition-smoothing) is applied to the extrapolated imports \(i_r(t)\) and exports \(e_r(t)\) before global balancing. For each, \(h(t)\) is the historical trade flow, \(s(t)\) the extrapolated trade flow, and \(y(t)\) the smoothed trade flow. The approaching time is 65 years, and the initial slope is determined by a weighted linear regression over the last 12 historical years, as for the in-use stock inflow. Negative values of the smoothed trade flows are set to zero.
 
 ### Global balancing
+
+After each region's future imports and exports are projected, they are summed globally. Both imports and exports are then scaled by a correction factor such that global imports equal global exports to fulfil the global mass balance.
+
+#### Equations
 
 Global market clearing prescribes that global exports equal global imports, i.e.
 
