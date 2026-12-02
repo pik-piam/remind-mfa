@@ -10,10 +10,6 @@ The model and its methods are described in the following preprint:
 
 REMIND-MFA has global coverage. By default, it runs in the 12 world regions of REMIND (region mapping `h12`). It can also run at the resolution of 249 countries (`iso249`) or in a 21-region variant with a finer resolution of Europe (`eu21`). Due to its flexible design and [madrat](https://github.com/pik-piam/madrat)-based data input, both regional and temporal resolution can be adapted easily.
 
-<!-- docs-skip-start -->
-The documentation is available at [remind-mfa.readthedocs.io](https://remind-mfa.readthedocs.io/).
-<!-- docs-skip-end -->
-
 ## Installation
 
 REMIND-MFA dependencies are managed with [uv](https://docs.astral.sh/uv/).
@@ -108,6 +104,12 @@ Similarly, `uv run scripts/fetch_from_hpc.py mrindustry-sources <hpc>` copies th
 The model results of the preprint are published on [Zenodo](https://doi.org/10.5281/zenodo.23804452). They cover the years 2025 to 2100 for both the REMIND 12-region aggregation and country-level resolution.
 
 ## Documentation
+
+<!-- docs-skip-start -->
+The documentation is available at [remind-mfa.readthedocs.io](https://remind-mfa.readthedocs.io/).
+<!-- docs-skip-end -->
+
+### Re-generate documentation
 
 The auto-generated documentation markdown files are updated automatically in each pull request.
 To update them locally, run
