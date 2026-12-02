@@ -12,9 +12,8 @@ nav:
       - Plastics MFA: plastics.md
       - Steel MFA: steel.md
       - Cement MFA: cement.md
-  - REMIND-MFA in TRANSIENCE:
-      - Context: transience_context.md
-      - Integration in MIC3: mic3_integration.md
+  - Applications:
+      - TRANSIENCE: transience.md
 theme: readthedocs
 plugins:
   - search
