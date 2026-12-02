@@ -78,12 +78,21 @@ You can also simply run `remind_mfa` without arguments, in which case you will b
 
 ## Input data
 
+A subset of the input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary and cannot be shared, so **the full input data is currently only available to users with access to the PIK cluster**.
+
 The input data is processed with the R package [mrmfa](https://github.com/pik-piam/mrmfa) and provided as a madrat output archive. On the first run, the archive matching the configured input data revision and region mapping is extracted automatically into `data_in/parameters`. See the [input data documentation](docs/input_data.md) for details.
 
-A subset of the input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary and cannot be shared, so **the full input data is currently only available to users with access to the PIK cluster**. In that case, you can obtain the data as follows:
-- Initialize the git submodules, which contain legacy input data (`data_in/legacy`) and the region mappings (`data_in/piam_mappings`):
+The region mappings, which are used to resolve aggregate regions in the scenario files, are contained in a git submodule. Initialize it with
 ```bash
-git submodule update --init
+git submodule update --init data_in/piam_mappings
+```
+
+### Access via the PIK cluster
+
+If you have access to the PIK cluster, you can obtain the full input data as follows:
+- Initialize the git submodule containing legacy input data:
+```bash
+git submodule update --init data_in/legacy
 ```
 - Set the configuration key `input.madrat_output_path` or the environment variable `MADRAT_OUTPUTFOLDER` to the folder where the madrat output archives are stored (it can be a relative path), e.g., `export MADRAT_OUTPUTFOLDER=madrat_output`. The configuration key takes precedence. You can also set the environment variable in a `.env` file in the main directory of the repository.
 - If you're not running remind-mfa on the cluster, but still have ssh access to it, copy the madrat output data to the local madrat folder by running

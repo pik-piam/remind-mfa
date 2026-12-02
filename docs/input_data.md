@@ -8,7 +8,7 @@ The entire data-processing workflow, from raw data to standardized MFA inputs, i
 
 ## Availability
 
-A subset of the processed input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary or cannot be shared and are therefore not included. The full input data is currently only available to users with access to the PIK cluster (see the [installation instructions](index.md#input-data)).
+A subset of the processed input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary or cannot be shared and are therefore not included. The full input data is currently only available to users with access to the PIK cluster (see the [instructions for PIK cluster users](index.md#access-via-the-pik-cluster)).
 
 ## Input data in REMIND-MFA
 
