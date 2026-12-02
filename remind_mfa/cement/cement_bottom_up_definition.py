@@ -92,7 +92,7 @@ bottom_up_scenario_parameters = [
         blending_function="poly_mix",
         split_dimension_letter="s",
         split_balancing_item="Reinforced Concrete Structure",
-        description="Split of building end uses into structure types, per region.",
+        description="Split of residential and commercial building end uses into structure types.",
     ),
     RemindMFAParameterDefinition(
         name="min_timber_share",
@@ -102,7 +102,7 @@ bottom_up_scenario_parameters = [
     ExtrapolationDefinition(
         name="concrete_building_mi",
         dim_letters=("r", "b", "s"),
-        description="Material intensity of concrete (t/m2), per region, building end use and structure.",
+        description="Concrete intensity of floor area (t/m2).",
     ),
 ]
 

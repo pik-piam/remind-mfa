@@ -281,6 +281,7 @@ class CementModel(CommonModel[CementCfg]):
             "lifetime_factor_cohort",
         )
         bu_mfa = self.make_mfa(
+            historical=False,
             definition=self.get_definition(self.cfg, historical=False, bottom_up=True),
             mfasystem_class=self.BottomUpMFASystemCls,
         )
@@ -317,6 +318,7 @@ class CementModel(CommonModel[CementCfg]):
         # compute reconciled historical top-down mfa
         self.td_hist_mfa_reconciled = self.make_mfa(historical=True)
         self.td_hist_mfa_reconciled.compute()
+        self.td_hist_mfa_reconciled.clear_recomputable_caches()
 
         # save reconciled top-down historical mfa for reconciled stock extrapolation
         self.historical_mfa = self.td_hist_mfa_reconciled
@@ -330,12 +332,14 @@ class CementModel(CommonModel[CementCfg]):
         self.td_mfa_reconciled.compute(
             self.td_stock_reconciled, self.td_hist_mfa_reconciled.trade_set
         )
+        self.td_mfa_reconciled.clear_recomputable_caches()
 
         # compute reconciled future bottom-up mfa
         self.bu_mfa_reconciled = self.make_bottom_up_mfa()
         self.bu_mfa_reconciled.compute(
             self.td_mfa_reconciled.stocks["use"], self.td_hist_mfa_reconciled.trade_set
         )
+        self.bu_mfa_reconciled.clear_recomputable_caches()
 
         # overwrite future_mfa with update
         self.future_mfa = self.bu_mfa_reconciled
@@ -357,6 +361,9 @@ class CementModel(CommonModel[CementCfg]):
             tol_step: Convergence tolerance of the largest log-step of the corrections.
         """
         ref_mfa = self.make_mfa(historical=True)
+        # The reconciliation also needs the bottom-up parameters over the full time (e.g.
+        # floorspace), and returns the corrected parameters as the new model parameters.
+        ref_mfa.parameters = self.parameters
         ref_mfa.trade_set = (
             self.historical_mfa.trade_set
         )  # trade is not altered during reconciliation, so we can just take it from the already computed historical MFA

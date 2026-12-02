@@ -137,14 +137,14 @@ scenario_parameters = [
         name="stock_factor",
         dim_letters=("r",),
         create_new=True,
-        description="Scaling factor on the extrapolated in-use stock per capita, per region.",
+        description="Scaling factor on the extrapolated in-use stock per capita.",
     ),
     ExtrapolationDefinition(
         name="trade_factor",
         dim_letters=("r",),
         create_new=True,
         blending_function="poly_mix",
-        description=("Scaling factor on future trade, per region."),
+        description=("Scaling factor on future trade."),
     ),
     ExtrapolationDefinition(
         name="lifetime_factor_nature",

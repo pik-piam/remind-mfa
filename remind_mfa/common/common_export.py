@@ -18,7 +18,7 @@ from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.docs_export import DocumentationExporter
 from remind_mfa.common.helpers import (
     RemindMFABaseModel,
-    series_export_path,
+    batch_export_path,
     export_dir_prefix,
 )
 
@@ -90,7 +90,6 @@ class CommonDataExporter(RemindMFABaseModel):
     def export_common(self):
         mfa = self._model.future_mfa
         if self.cfg.pickle.do_export:
-            self._clear_recomputable_caches()
             pickle.dump(self._model, open(self.export_path("pickle", "model.pickle"), "wb"))
         if self.cfg.csv.do_export:
             import flodym.export as fde  # deferred: pulls in plotly and matplotlib
@@ -119,21 +118,6 @@ class CommonDataExporter(RemindMFABaseModel):
     def iamc_raw_parameters(self) -> dict[str, str]:
         """Parameters to include in the raw IAMC export, mapped to their units."""
         return CommonDataExporter._IAMC_RAW_PARAMETERS | self._IAMC_RAW_PARAMETERS
-
-    def _clear_recomputable_caches(self):
-        """Drop lifetime-model sf/pdf caches from the historical and future MFA stocks before pickling
-        to save memory.
-
-        These arrays (shape ``(n_t, n_t, ...)``) are read only through the ``sf``/``pdf``
-        properties, which lazily recompute when the backing attribute is ``None`` -- so clearing
-        them here is transparent: the next access (including any later ``stock.compute()``)
-        rebuilds them from the stored lifetime parameters.
-        """
-        for mfa in (self._model.historical_mfa, self._model.future_mfa):
-            for stock in mfa.stocks.values():
-                lifetime_model: fd.LifetimeModel | None = getattr(stock, "lifetime_model", None)
-                if lifetime_model is not None:
-                    lifetime_model.reset_cached_arrays()
 
     @property
     def model_name(self) -> str:
@@ -505,9 +489,6 @@ class CommonDataExporter(RemindMFABaseModel):
             name (str): Name of the variable, used in the error message.
             array (fd.FlodymArray): Values of the variable.
             n_items_shown (int): Number of offending dimension items listed in the error message.
-
-        Raises:
-            ValueError: If the variable contains NaN or negative values.
         """
         for problem, condition in (
             ("NaN", np.isnan),
@@ -534,11 +515,13 @@ class CommonDataExporter(RemindMFABaseModel):
         """Per-model-run export folder, created once and shared by exporter and visualizer."""
         if self._run_path is None:
             if self.cfg.bundle_export:
-                self.cfg.path = series_export_path(self.cfg.path, self.cfg.prefix)
+                self.cfg.path = batch_export_path(self.cfg.path, self.cfg.prefix)
             name = (
                 f"{export_dir_prefix(self._model.cfg.export.prefix)}_{self._model.name}_"
                 f"{self._model.cfg.model_switches.scenario}_{self._model.cfg.input.region_mapping}"
             )
+            if self.cfg.run_suffix:
+                name = f"{name}_{self.cfg.run_suffix}"
             self._run_path = os.path.join(self.cfg.path, name)
             Path(self._run_path).mkdir(parents=True, exist_ok=True)
         return self._run_path
