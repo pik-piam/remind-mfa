@@ -307,27 +307,28 @@ def _combine_sources(existing, custom):
 
 
 def scenario_parameters_markdown(groups: dict[str, list]) -> str:
-    """Markdown tables of scenario parameter definitions for the docs, one subsection per group.
+    """Markdown list of scenario parameter definitions for the docs, one subsection per group.
+
+    A list is used instead of a table on purpose: markdown tables do not wrap long cell
+    content well, so descriptions longer than one line become hard to read at the line widths
+    of GitHub and readthedocs. Descriptions are expected to grow over time.
 
     Args:
         groups: Subsection title (e.g. "Cement (bottom-up module)") mapped to the list of
             scenario parameter definitions of that model or module.
     """
-    header = "| Parameter | Type | Dimensions | Description |\n|---|---|---|---|"
     blocks = []
     for title, definitions in groups.items():
-        rows = "\n".join(_scenario_parameter_row(definition) for definition in definitions)
-        blocks.append(f"### {title}\n\n{header}\n{rows}")
+        items = "\n".join(_scenario_parameter_item(definition) for definition in definitions)
+        blocks.append(f"### {title}\n\n{items}")
     return "\n\n".join(blocks)
 
 
-def _escape_table_cell(text: str) -> str:
-    """Escape pipes and line breaks, which would otherwise break a markdown table row."""
-    return text.replace("|", "\\|").replace("\n", " ")
+def _scenario_parameter_item(definition) -> str:
+    """List item with name, metadata and description on separate lines.
 
-
-def _scenario_parameter_row(definition) -> str:
-    """Table row with name, type, dimensions and description of a scenario parameter."""
+    Uses backslash line breaks, since the pre-commit hooks remove trailing double spaces.
+    """
     # ExtrapolationDefinition subclasses RemindMFAParameterDefinition, so check it first
     if isinstance(definition, ExtrapolationDefinition):
         prm_type = f"extrapolation ({definition.blending_function})"
@@ -335,9 +336,14 @@ def _scenario_parameter_row(definition) -> str:
         prm_type = "plain"
     else:
         prm_type = "array"
-    dimensions = ", ".join(getattr(definition, "dim_letters", ()))
-    description = _escape_table_cell(definition.description or "")
-    return f"| `{definition.name}` | {prm_type} | {dimensions} | {description} |"
+    metadata = [f"Type: {prm_type}"]
+    dim_letters = getattr(definition, "dim_letters", ())
+    if dim_letters:
+        metadata.append(f"Dimensions: {', '.join(dim_letters)}")
+    lines = [f"**`{definition.name}`**", f"*{'; '.join(metadata)}*"]
+    if definition.description:
+        lines.append(definition.description)
+    return "- " + "\\\n  ".join(lines)
 
 
 def update_generated_sections(path: Path, sections: dict[str, str], order: list[str]):

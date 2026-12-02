@@ -40,11 +40,9 @@ def test_scenario_parameters_markdown_leaves_out_empty_items():
 
     assert text == (
         "### Steel\n\n"
-        "| Parameter | Type | Dimensions | Description |\n"
-        "|---|---|---|---|\n"
-        "| `plain_prm` | plain |  | A scalar. |\n"
-        "| `array_prm` | array | r, u |  |\n"
-        "| `extrap_prm` | extrapolation (hermite) | r |  |"
+        "- **`plain_prm`**\\\n  *Type: plain*\\\n  A scalar.\n"
+        "- **`array_prm`**\\\n  *Type: array; Dimensions: r, u*\n"
+        "- **`extrap_prm`**\\\n  *Type: extrapolation (hermite); Dimensions: r*"
     )
 
 
