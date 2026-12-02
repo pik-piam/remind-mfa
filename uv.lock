@@ -1952,7 +1952,7 @@ wheels = [
 
 [[package]]
 name = "pyam-iamc"
-version = "4.0.0"
+version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "iam-units" },
@@ -1971,9 +1971,9 @@ dependencies = [
     { name = "wquantiles" },
     { name = "xlsxwriter" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/44/dae2d3a10626d2d8ad19d7e015390423450c137472c78c7650e7562ca9fc/pyam_iamc-4.0.0.tar.gz", hash = "sha256:5d989a17c4070d476dea462b6920688d8378577e4984912311e40b9ef43f89a5", size = 92695, upload-time = "2026-10-15T11:03:18.711Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/fe/947c0ede391efbc23d09f7050204c59188b86c57c88f6bab7d9c2018cab9/pyam_iamc-4.0.1.tar.gz", hash = "sha256:924e0b4cf2849216874b00d0c0340bf9f1e8f2d6f962f66ca4920bb4bd2f9469", size = 92727, upload-time = "2026-11-11T17:49:57.374Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3b/1c/66a6ed7706d4fe6d6b60b2e56c66c2c82d3cd2d7b2743f0f0bad2a0f2860/pyam_iamc-4.0.0-py3-none-any.whl", hash = "sha256:09c5e2149af2a642deb87ba72e087338a376c7a2d33148203126a90f4841ff96", size = 102627, upload-time = "2026-10-15T11:03:16.988Z" },
+    { url = "https://files.pythonhosted.org/packages/93/3f/2eca31cd7e33acd359b62799fa506d93b288effaa5ea95c539f4a3bef17b/pyam_iamc-4.0.1-py3-none-any.whl", hash = "sha256:37fbaa3a0ec4af3a2410259e95c48b2ee508633424a7c0235cecfe53a66ce023", size = 102647, upload-time = "2026-11-11T17:49:55.719Z" },
 ]
 
 [[package]]
