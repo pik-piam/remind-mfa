@@ -76,6 +76,7 @@ bottom_up_scenario_parameters = [
     ExtrapolationDefinition(
         name="unoccupied_residential_stock_share",
         dim_letters=("r",),
+        blending_function="poly_mix",
         description="Share of residential stock that is not permanently occupied (vacant dwellings and second homes).",
     ),
     ExtrapolationDefinition(
