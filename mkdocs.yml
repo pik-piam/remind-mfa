@@ -19,6 +19,9 @@ theme: readthedocs
 plugins:
   - search
   - drawio
+  - caption:
+      figure:
+        caption_prefix: "<strong>{Identifier} {index}:</strong>"
   - include-markdown
   - bibtex:
       bib_file: "docs/all_refs.bib"

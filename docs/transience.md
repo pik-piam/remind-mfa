@@ -10,11 +10,12 @@ Given the highly international nature of the basic material sectors, analysing t
 
 ## Integration into MIC3
 
-The model interconnections within MIC3 are shown in Figure 1. These relationships are described in detail in [D3.3 and D3.4 of the project](https://www.transience.eu/publications/deliverables).
+The model interconnections within MIC3 are shown in [](#fig-mic3). These relationships are described in detail in [D3.3 and D3.4 of the project](https://www.transience.eu/publications/deliverables).
 The trade flows of REMIND-MFA are delivered especially to the [EU-MFA](https://transience-eu-mfa.readthedocs.io/) module. REMIND-MFA material flows within Europe are harmonised with those delivered by the EU-MFA module. This enables MIC3 to anchor its European scenarios within a broader international system, accounting for interregional dynamics and trade-related impacts on competitiveness, imports, and exports.
 
+Figure: Planned interfaces in the MIC3 baseline workflow. {#fig-mic3}
+
 ![MIC3](img/MIC3.png)
-*Figure 1: Planned interfaces in the MIC3 baseline workflow*
 
 ### Inputs from other modules
 

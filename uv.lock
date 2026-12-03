@@ -1438,6 +1438,19 @@ wheels = [
 ]
 
 [[package]]
+name = "mkdocs-caption"
+version = "1.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lxml" },
+    { name = "mkdocs" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1f/5a/1e80f7d88aba0bfb1f376a683181b52bf32b2f864742a8efb75afc61335c/mkdocs_caption-1.3.0.tar.gz", hash = "sha256:ed82481616d27b86d3ae275cc89241ce37b9702ff2d4ed1b02e4fe751ad3ecc3", size = 192384, upload-time = "2025-01-13T07:03:34.741Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b6/21/00cbc509a601866e0f13f50c69a114dfe638d63dafeff1d604205884d331/mkdocs_caption-1.3.0-py3-none-any.whl", hash = "sha256:9ff984ff9fb20f820d880bf68aeff7fe81ecffc42e9fb9b2ca6bb486a7dd8f96", size = 17476, upload-time = "2025-01-13T07:03:32.516Z" },
+]
+
+[[package]]
 name = "mkdocs-drawio"
 version = "1.16.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2485,6 +2498,7 @@ dev = [
     { name = "marimo" },
     { name = "mkdocs" },
     { name = "mkdocs-bibtex" },
+    { name = "mkdocs-caption" },
     { name = "mkdocs-drawio" },
     { name = "mkdocs-include-markdown-plugin" },
     { name = "nbformat" },
@@ -2497,6 +2511,7 @@ dev = [
 docs = [
     { name = "mkdocs" },
     { name = "mkdocs-bibtex" },
+    { name = "mkdocs-caption" },
     { name = "mkdocs-drawio" },
     { name = "mkdocs-include-markdown-plugin" },
     { name = "pymdown-extensions" },
@@ -2533,6 +2548,7 @@ dev = [
     { name = "marimo", specifier = ">=0.23.14" },
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-bibtex", specifier = ">=4.4.0" },
+    { name = "mkdocs-caption", specifier = ">=1.3.0" },
     { name = "mkdocs-drawio", specifier = ">=1.16.3" },
     { name = "mkdocs-include-markdown-plugin", specifier = ">=7.2.0" },
     { name = "nbformat", specifier = ">=5.10.4" },
@@ -2545,6 +2561,7 @@ dev = [
 docs = [
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-bibtex", specifier = ">=4.4.0" },
+    { name = "mkdocs-caption", specifier = ">=1.3.0" },
     { name = "mkdocs-drawio", specifier = ">=1.16.3" },
     { name = "mkdocs-include-markdown-plugin", specifier = ">=7.2.0" },
     { name = "pymdown-extensions", specifier = ">=11.0.1" },

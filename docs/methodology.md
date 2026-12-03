@@ -9,21 +9,23 @@ REMIND-MFA includes MFA models for the basic materials plastics, steel, and ceme
 
 ## Basic model layout
 
-A simplified common layout illustrating the general structure of the flows, processes, and stocks in the different material MFAs is given in panel a) of Figure 1. The more complex layouts tailored to each material's specifics are given on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models. The central pillar of the MFA is the in-use stock. The pre-use branch of each MFA includes at least raw material production and the manufacture of end-use products. Both raw materials and end-use products may be traded. After use, materials can move to an obsolete or waste stock, or be recovered for recycling. Scrap material is also traded.
+A simplified common layout illustrating the general structure of the flows, processes, and stocks in the different material MFAs is given in panel a) of [](#fig-layout-steps). The more complex layouts tailored to each material's specifics are given on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models. The central pillar of the MFA is the in-use stock. The pre-use branch of each MFA includes at least raw material production and the manufacture of end-use products. Both raw materials and end-use products may be traded. After use, materials can move to an obsolete or waste stock, or be recovered for recycling. Scrap material is also traded.
+
+Figure: a) Simplified common layout of REMIND-MFA. White boxes are processes, red boxes are stocks, arrows are flows. b) Model steps of REMIND-MFA. "Historical" and "Prospective" are two distinct MFA models, where the historical MFA is a reduced production-driven system and the prospective MFA is the full stock-driven MFA. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-layout-steps}
 
 ![Common layout and model steps of REMIND-MFA](img/fig1_layout_steps.png)
-*Figure 1: a) Simplified common layout of REMIND-MFA. White boxes are processes, red boxes are stocks, arrows are flows. b) Model steps of REMIND-MFA. "Historical" and "Prospective" are two distinct MFA models, where the historical MFA is a reduced production-driven system and the prospective MFA is the full stock-driven MFA. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Material model layouts
 
-The layouts of the three material models are shown in Figure 3. They are more complex than the common layout and tailored to each material's specifics. Dimensions are given in brackets at the flows, and details are described on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models.
+The layouts of the three material models are shown in [](#fig-model-layouts). They are more complex than the common layout and tailored to each material's specifics. Dimensions are given in brackets at the flows, and details are described on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models.
+
+Figure: Layouts and system definition for the three material MFA models. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-model-layouts}
 
 ![Layouts and system definition for the three material MFA models](img/drawio/all.drawio){ page="Page-1" }
-*Figure 3: Layouts and system definition for the three material MFA models. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ## Model steps
 
-Panel b) of Figure 1 shows the general workflow for each material. The core of the future demand scenarios is a projection of in-use stocks. This is a well-established approach because it is the stock of materials in use, rather than newly produced materials, that delivers services to society [@Haberl17; @Lauinger21; @Pauliuk16]. Each material model in REMIND-MFA therefore consists of two dynamic MFAs, a historical and a prospective one:
+Panel b) of [](#fig-layout-steps) shows the general workflow for each material. The core of the future demand scenarios is a projection of in-use stocks. This is a well-established approach because it is the stock of materials in use, rather than newly produced materials, that delivers services to society [@Haberl17; @Lauinger21; @Pauliuk16]. Each material model in REMIND-MFA therefore consists of two dynamic MFAs, a historical and a prospective one:
 
 1. **Historical data (0).** Since basic material production is quite homogeneous and takes place in a few large-scale plants, historical production data has comparatively broad availability and high reliability.
 2. **Forward MFA (1).** The historical MFA system translates production volumes into the flows entering the stock of end-use goods. This includes historical trade flows at different stages of the supply chain, as well as processing and fabrication losses. This flow is split into end-use categories using shares from the literature.
@@ -46,10 +48,11 @@ Scenarios with CE interventions can be derived from a baseline scenario by adjus
 A regionally differentiated stock projection algorithm is essential for demand projections. It should continue region-specific historical trends, but also incorporate information from other regions, especially on the relationship between economic growth and material stock growth, where data from developed economies can inform the trajectories of developing economies.
 Moreover, to be used flexibly in different coupled modelling frameworks, REMIND-MFA can run with arbitrary regional aggregations and automatically adapts to new socioeconomic background scenarios. To avoid excessive manual parameter adaptation, the stock extrapolation therefore works without region-specific ad-hoc parameter guesses (like saturation levels or growth rates).
 
-To meet these two requirements, a three-step stock extrapolation algorithm is used, consisting of (1) common regression, (2) regional adaptation, and (3) transition smoothing. The steps are illustrated in Figure 2 and described below.
+To meet these two requirements, a three-step stock extrapolation algorithm is used, consisting of (1) common regression, (2) regional adaptation, and (3) transition smoothing. The steps are illustrated in [](#fig-stock-extrapolation) and described below.
+
+Figure: The three steps of the stock extrapolation algorithm, illustrated for steel in Japan as an example. Panel a) is over GDP per capita (log scale), panel b) is over time. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-stock-extrapolation}
 
 ![Steps of the stock extrapolation](img/fig2_stock_extrapolation.png)
-*Figure 2: The three steps of the stock extrapolation algorithm, illustrated for steel in Japan as an example. Panel a) is over GDP per capita (log scale), panel b) is over time. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0.*
 
 ### Regression function and normalization
 
@@ -89,7 +92,7 @@ The predictor \(x_r(t)\) is the standardized base-10 logarithm of the GDP per ca
 
 ### Step 1: Common regression
 
-The regression of the two remaining free parameters of the logistic function (growth rate, setting the curve steepness, and horizontal offset, shifting it along the GDP axis) is applied separately by end-use category, but jointly for all regions. It is shown as the blue line in Figure 2.
+The regression of the two remaining free parameters of the logistic function (growth rate, setting the curve steepness, and horizontal offset, shifting it along the GDP axis) is applied separately by end-use category, but jointly for all regions. It is shown as the blue line in [](#fig-stock-extrapolation).
 
 #### Equations
 
@@ -109,7 +112,7 @@ are the reduced parameters minimizing the \(L^2\)-distance from the historical s
 
 ### Step 2: Regional adaptation
 
-The parameters of the logistic function (saturation level, growth rate and offset) are altered regionally, to ensure consistency with historical trends, while still using knowledge about historically observed relationships of material stocks over GDP per capita. The adapted parameters are obtained by minimizing a penalty function over the adapted parameters, including penalty terms for (1) deviations of the parameters from the common regression, (2) deviations of the logistic function with the adapted parameters from recent historical data and its growth trend. The optimization results in an adapted logistic function for each region and end-use category (orange line in Figure 2), which balances similarity to inter-regional data and continuation of regional historical trends.
+The parameters of the logistic function (saturation level, growth rate and offset) are altered regionally, to ensure consistency with historical trends, while still using knowledge about historically observed relationships of material stocks over GDP per capita. The adapted parameters are obtained by minimizing a penalty function over the adapted parameters, including penalty terms for (1) deviations of the parameters from the common regression, (2) deviations of the logistic function with the adapted parameters from recent historical data and its growth trend. The optimization results in an adapted logistic function for each region and end-use category (orange line in [](#fig-stock-extrapolation)), which balances similarity to inter-regional data and continuation of regional historical trends.
 
 #### Equations
 
@@ -165,7 +168,7 @@ After this step, the regional curves are multiplied by the scenario parameter `s
 
 ### Step 3: Transition smoothing
 
-Since differences from historical data are a soft criterion in the regional adaptation step, the adapted logistic curves may differ slightly from most recent historical data points both in terms of absolute stock values and growth rates. A smooth transition from historical data to the regressed future trajectories (green line in Figure 2) is therefore applied. The growth rate of the latest historical stock is also taken into consideration, to avoid jumps in stock inflow and, consequently, production. After running the stock-driven dynamic stock model, the same transition smoothing is applied to the stock inflows, followed by an inflow-driven run of the dynamic stock model.
+Since differences from historical data are a soft criterion in the regional adaptation step, the adapted logistic curves may differ slightly from most recent historical data points both in terms of absolute stock values and growth rates. A smooth transition from historical data to the regressed future trajectories (green line in [](#fig-stock-extrapolation)) is therefore applied. The growth rate of the latest historical stock is also taken into consideration, to avoid jumps in stock inflow and, consequently, production. After running the stock-driven dynamic stock model, the same transition smoothing is applied to the stock inflows, followed by an inflow-driven run of the dynamic stock model.
 
 #### Equations
 
