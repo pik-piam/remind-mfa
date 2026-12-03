@@ -1,6 +1,7 @@
 import flodym as fd
 
 from remind_mfa.cement.cement_mfa_system_future import StockDrivenCementMFASystem
+from remind_mfa.common.helpers import clip_negative_arr
 from remind_mfa.common.trade import TradeSet
 from remind_mfa.common.data_blending import PDController
 
@@ -113,8 +114,10 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """
         stk = self.stocks
 
+        # negative floorspace inflow (stock decline faster than lifetime outflow) is clipped to zero
+        floorspace_inflow = clip_negative_arr(stk["floorspace"].inflow)
         stk["bu_use"].inflow[...] = self.concrete_from_floorspace(
-            stk["floorspace"].inflow, self.parameters
+            floorspace_inflow, self.parameters
         )
         self.set_prms_and_compute(stk["bu_use"])
         return stk["bu_use"].stock
