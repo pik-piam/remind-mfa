@@ -102,7 +102,7 @@ class SteelMFASystemHistorical(CommonMFASystem):
         supplies the remaining metallic input.
         """
         add_assumption_doc(
-            type="expert guess",
+            type="expert estimate",
             name="historical maximum scrap share",
             value=str(self.max_scrap_share),
             description=(

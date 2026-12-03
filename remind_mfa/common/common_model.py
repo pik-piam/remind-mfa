@@ -224,7 +224,7 @@ class CommonModel[CfgT: CommonCfg]:
                 "Other items have no hibernation."
             )
         add_assumption_doc(
-            type="expert guess", name="hibernation share", value=value, description=description
+            type="expert estimate", name="hibernation share", value=value, description=description
         )
         self.parameters["hibernation_share"] = hibernation_share
 

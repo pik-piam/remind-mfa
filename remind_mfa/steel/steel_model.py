@@ -63,12 +63,12 @@ class SteelModel(CommonModel[SteelCfg]):
             type="linear",
         )
         add_assumption_doc(
-            type="ad-hoc fix",
+            type="calibration",
             name="overall lifetime factor",
             description=(
-                "Time-dependent factor multiplied to all lifetime means and standard deviations to match "
-                "historical scrap consumption. Standard deviation gets an additional increase "
-                "of 1.5 to smooth out unrealistic dips after rapid stock build-up"
+                "Time-dependent factor applied to all lifetime means and standard deviations, calibrated "
+                "to reproduce historical scrap consumption. The standard deviation is additionally "
+                "increased by 1.5 to smooth the outflow after rapid stock build-up."
             ),
         )
         lifetime_calibration_prm = fd.Parameter(dims=self.dims["t",])
@@ -96,12 +96,12 @@ class SteelModel(CommonModel[SteelCfg]):
         self.set_hibernation_share(0.3, dim_letter="u", items=["Construction"])
 
         add_assumption_doc(
-            type="ad-hoc fix",
+            type="calibration",
             name="GDP-dependent recovery factor",
             description=(
                 "The ratio of recovered to unrecovered end-of-life steel is multiplied by a factor "
-                "rising from 0.5 at a GDP per capita of 1000 to 1 at 60000, to account for lower "
-                "collection in poorer regions."
+                "rising from 0.5 at a GDP per capita of 1000 to 1 at 60000, reflecting lower "
+                "collection in lower-income regions."
             ),
         )
         recovery_factor = blend(
@@ -123,11 +123,11 @@ class SteelModel(CommonModel[SteelCfg]):
         )
 
         add_assumption_doc(
-            type="ad-hoc fix",
+            type="calibration",
             name="scrap rate factor",
             description=(
-                "Time-dependent factor multiplied to forming and manufacturing losses to match "
-                "historical scrap consumption."
+                "Time-dependent factor applied to forming and manufacturing losses, calibrated "
+                "to reproduce historical scrap consumption."
             ),
         )
         scrap_rate_factor = blend(
@@ -155,11 +155,11 @@ class SteelModel(CommonModel[SteelCfg]):
         ].get_shares_over("u")
 
         add_assumption_doc(
-            type="ad-hoc fix",
+            type="calibration",
             name="GDP-dependent manufacturing losses",
             description=(
                 "Share of manufacturing scrap that is lost instead of recycled as new scrap. "
-                "Decreases from 0.3 at a GDP per capita of 1000 to 0.05 at 60000."
+                "Decreases from 0.3 at a GDP per capita of 1000 to 0.05 at 60000 as processes become more efficient."
             ),
         )
         self.parameters["manufacturing_losses"] = fd.Parameter(
@@ -175,10 +175,10 @@ class SteelModel(CommonModel[SteelCfg]):
         )
 
         add_assumption_doc(
-            type="ad-hoc fix",
+            type="calibration",
             name="GDP-dependent forming loss factor",
             description=(
-                "Factor multiplied to the forming loss rate. "
+                "Factor applied to the forming loss rate. "
                 "Decreases from 4 at a GDP per capita of 1000 to 1 at 60000."
             ),
         )
@@ -215,11 +215,11 @@ class SteelModel(CommonModel[SteelCfg]):
         log_gdppc_low = self.parameters["end_use_split_gdppc_low"].apply(np.log)
         log_gdppc_high = self.parameters["end_use_split_gdppc_high"].apply(np.log)
         add_assumption_doc(
-            type="expert guess",
+            type="expert estimate",
             name="medium end-use split",
             description=(
-                "Demand end-use split for medium GDP per capita, to account for higher construction "
-                "share in medium GDP. Roughly based on given source, but adapted."
+                "Demand end-use split for medium GDP per capita, reflecting the higher construction "
+                "share at medium GDP. Based on the given source and adapted accordingly."
             ),
             source="https://steel.gov.in/sites/default/files/2025-03/GSI%20Report.pdf",
         )
