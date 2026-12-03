@@ -105,7 +105,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         prm = self.parameters
         stk = self.stocks
 
-        stk["floorspace"].stock = self.calc_gross_floorspace(prm)
+        stk["floorspace"].stock = self.calc_total_floorspace(prm)
         self.set_prms_and_compute(stk["floorspace"])
 
     def compute_bottom_up_stock(self) -> fd.FlodymArray:
@@ -297,12 +297,20 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         stock.compute()
 
     @staticmethod
-    def calc_gross_floorspace(prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
-        """Total gross floorspace (m2) by common end use (c) from the net floorspace per capita,
-        the population and the net-to-gross ratio."""
+    def calc_total_floorspace(prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
+        """Total gross floorspace stock (m2) by common end use (c).
+
+        Computed from the occupied net floorspace per capita, the population and the
+        net-to-gross ratio. The residential floorspace is scaled up from occupied to total
+        stock (including vacant dwellings and second homes) by the unoccupied residential
+        stock share.
+        """
         floorspace_pc = prm["floorspace_pc"]
         floorspace = floorspace_pc * prm["population"] * prm["floorspace_net_to_gross"]
-        return floorspace.cast_to(floorspace_pc.dims)
+        floorspace[{"c": "Residential"}] = floorspace[{"c": "Residential"}] / (
+            1.0 - prm["unoccupied_residential_stock_share"]
+        )
+        return floorspace
 
     @staticmethod
     def concrete_from_floorspace(
@@ -313,12 +321,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         The splits always sum to 1; `get_shares_over` re-asserts this to signal to the
         reconciliation optimizer that changing the sum has no effect.
         """
-        # scale up occupied to total residential floorspace (vacant dwellings and second homes)
-        total_floorspace = floorspace.copy()
-        total_floorspace[{"c": "Residential"}] = floorspace[{"c": "Residential"}] / (
-            1.0 - prm["unoccupied_residential_stock_share"]
-        )
-        floorspace_bu = expand_common_to_bu(total_floorspace, prm)
+        floorspace_bu = expand_common_to_bu(floorspace, prm)
         structure_shares = prm["structure_split"].get_shares_over(("s",))
         concrete = floorspace_bu * structure_shares * prm["concrete_building_mi"]
         return concrete

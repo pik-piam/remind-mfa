@@ -177,7 +177,7 @@ class CementModel(CommonModel[CementCfg]):
 
         # derive mean residential type and structure splits from global weighted average
         prm = self.parameters
-        floorspace = BU.calc_gross_floorspace(prm)[{"t": self.dims["h"].items[-1]}]
+        floorspace = BU.calc_total_floorspace(prm)[{"t": self.dims["h"].items[-1]}]
 
         # residential type split target
         res_floorspace = floorspace[{"c": "Residential"}]

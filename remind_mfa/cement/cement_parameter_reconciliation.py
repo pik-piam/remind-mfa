@@ -323,7 +323,7 @@ class CementParameterReconciliation:
     def calc_bottom_up_stock(self, prm: dict[str, fd.FlodymArray]):
         """Bottom-up stock S_BU_j for all comparisons j = (r, c) in the reconciliation year."""
         # 1. Compute concrete stock bottom-up
-        concrete_stk = BU.concrete_from_floorspace(BU.calc_gross_floorspace(prm), prm)
+        concrete_stk = BU.concrete_from_floorspace(BU.calc_total_floorspace(prm), prm)
 
         # 2. Reduce dimensions to match top-down stock dimensions
         return aggregate_bu_to_common(concrete_stk.sum_over("s"), self.common_end_use)
@@ -590,7 +590,7 @@ class CementParameterReconciliation:
             )[{"h": self._year_of_reconciliation}]
             stock = StockDrivenCementMFASystem.add_construction_material_split(stock, self.prms)
         else:
-            stock = BU.concrete_from_floorspace(BU.calc_gross_floorspace(self.prms), self.prms)
+            stock = BU.concrete_from_floorspace(BU.calc_total_floorspace(self.prms), self.prms)
         dims = self.prms_adj_dims[prm_name]
         regional_stock = stock.sum_to(("r",))
         if "c" in dims.letters:
