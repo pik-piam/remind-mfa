@@ -20,7 +20,7 @@ class SteelMFASystemHistorical(CommonMFASystem):
         Perform all computations for the MFA system.
         """
         self.fill_trade()
-        self.trade_set.balance(to="maximum")
+        self.balance_historical_trade(to="maximum")
         self.compute_flows()
         self.check_mass_balance()
         self.check_flows(raise_error=False)

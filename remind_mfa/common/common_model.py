@@ -318,6 +318,17 @@ class CommonModel[CfgT: CommonCfg]:
         return parameters
 
     def get_stock_end_use_split_limit(self):
+        """End-use split of the in-use stock at saturation: the inflow end-use split
+        ``end_use_split_limit`` weighted by the lifetime of the last model year."""
+        add_assumption_doc(
+            type="model assumption",
+            name="End-use split of the saturation level",
+            description=(
+                "The saturation level of per-capita in-use stocks is split over end uses as in a "
+                "steady state: in proportion to inflow share times lifetime. Lifetimes at "
+                "saturation are those of the last model year."
+            ),
+        )
         prm = self.parameters
         stock_end_use_split = (self.lifetime_limit() * prm["end_use_split_limit"]).get_shares_over(
             "u"
@@ -365,13 +376,24 @@ class CommonModel[CfgT: CommonCfg]:
                 raise ValueError(
                     "time_factor_prms must be set with 'horizontal_shift_base' and 'growth_rate' when do_stock_extrapolation_with_time_factor is True."
                 )
+            ExtrapolationClass = self.cfg.model_switches.stock_extrapolation_class
+            penetration = ExtrapolationClass.func(ExtrapolationClass, time, [1, h_base, growth])
+            year_95 = time[np.argmax(penetration >= 0.95)]
+            add_assumption_doc(
+                type="model assumption",
+                name="Time-dependent penetration of the saturation level",
+                description=(
+                    "The saturation level is multiplied by a curve over time, reflecting the "
+                    "penetration of the material at constant income. The curve reaches 50% in "
+                    f"{h_base} and 95% in {year_95}, both shifted by the end-use lifetime."
+                ),
+            )
             for r in self.dims["r"].items:
                 for u in self.dims["u"].items:
                     # the horizontal shift base is shifted by the lifetimes,
                     # so end use products with longer lifetimes reach saturation later
                     lt = lifetime[{"r": r, "u": u}].values.item()
                     prms = [1, h_base + lt, growth]
-                    ExtrapolationClass = self.cfg.model_switches.stock_extrapolation_class
                     time_factor[{"r": r, "u": u}] = ExtrapolationClass.func(
                         ExtrapolationClass, time, prms
                     )

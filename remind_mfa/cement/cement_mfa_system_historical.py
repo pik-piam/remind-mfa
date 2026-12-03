@@ -27,7 +27,10 @@ class InflowDrivenHistoricalCementMFASystem(CommonMFASystem):
         Note that cap_historical_net_exports_to_supply re-balances to the minimum in the
         years where it has to cap net exports.
         """
-        self.trade_set.balance(to="imports")
+        self.balance_historical_trade(
+            to="imports",
+            rationale="This best reflects the high historical US imports according to USGS DS140.",
+        )
 
     def mfa_stats(self):
         prm = self.parameters

@@ -3,6 +3,7 @@ import numpy as np
 import logging
 import sys
 
+from remind_mfa.common.assumptions_doc import add_assumption_doc
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.trade import TradeSet, Trade
 from remind_mfa.common.trade_extrapolation import TradeExtrapolator
@@ -79,12 +80,21 @@ class PlasticsMFASystemFuture(CommonMFASystem):
         # collection applies to the non-reused part
         # this is a prototype-implementation; not all items that will be collected for reuse can actually be reused
         # TODO implement reuse_yield and flow from reuse to sorting or one of the eol treatments
-        flw["eol_management => reuse"][...] = (flw["use => eol_management"] * prm["reuse_share"]).minimum(stk["use"].inflow)
+        flw["eol_management => reuse"][...] = self.compute_reuse(flw["use => eol_management"], stk["use"].inflow)
         flw["reuse => use"][...] = flw["eol_management => reuse"]
         aux["not_reused"][...] = flw["use => eol_management"] - flw["eol_management => reuse"]
         flw["eol_management => sorting"][...] = aux["not_reused"] * prm["collection_rate"]
 
         # exports of plastic waste cannot exceed collected eol plastics
+        add_assumption_doc(
+            type="model assumption",
+            name="Waste exports capped at collected waste",
+            description=(
+                "Plastic waste exports of a region are limited to its collected end-of-life "
+                "plastics. Global waste trade is then balanced to the smaller of global imports "
+                "and exports."
+            ),
+        )
         trd["waste"].exports[...] = trd["waste"].exports.minimum(flw["eol_management => sorting"])
         trd["waste"].balance(to="minimum")
 
@@ -95,7 +105,16 @@ class PlasticsMFASystemFuture(CommonMFASystem):
 
         aux["total_waste_collected"][...] = flw["eol_management => sorting"] + flw["waste_market => sorting"] - flw["sorting => waste_market"]
         flw["sorting => reclmech"][...] = aux["total_waste_collected"] * prm["mechanical_recycling_rate"]
-        flw["sorting => reclmech"][{"p": ("Rubbers","PET fibre", "Polyamide fibre", "Other fibre")}] = 0.0 # TODO remove once recycling rates are resolved by polymer
+        not_mechanically_recycled = ("Rubbers", "PET fibre", "Polyamide fibre", "Other fibre")
+        add_assumption_doc(
+            type="model assumption",
+            name="No mechanical recycling of rubbers and fibres",
+            description=(
+                f"The polymers {', '.join(not_mechanically_recycled)} are not mechanically "
+                "recycled, since the mechanical recycling rate is not resolved by polymer."
+            ),
+        )
+        flw["sorting => reclmech"][{"p": not_mechanically_recycled}] = 0.0 # TODO remove once recycling rates are resolved by polymer
         flw["reclmech => aux_recyclate_market"][...] = flw["sorting => reclmech"] * prm["mechanical_recycling_yield"]
         aux["reclmech_loss"][...] = flw["sorting => reclmech"] - flw["reclmech => aux_recyclate_market"]
         flw["reclmech => uncontrolled"][...] = aux["reclmech_loss"] * prm["reclmech_loss_uncontrolled_rate"]
@@ -105,6 +124,15 @@ class PlasticsMFASystemFuture(CommonMFASystem):
 
         flw["sorting => landfill"][...] = aux["total_waste_collected"] * prm["landfill_rate"]
 
+        add_assumption_doc(
+            type="model assumption",
+            name="Incineration as remaining waste treatment",
+            description=(
+                "Collected waste that is neither recycled nor landfilled is incinerated. "
+                "Historically, the landfill rate is the remainder of the incineration and "
+                "recycling rates."
+            ),
+        )
         flw["sorting => incineration"][...] = (
             aux["total_waste_collected"]
             - flw["sorting => reclmech"]
@@ -261,6 +289,15 @@ class PlasticsMFASystemFuture(CommonMFASystem):
         flows. Used for both mechanical (``reclmech`` -> ``primary_market``) and chemical
         (``reclchem`` -> ``hvc_production``) recyclate.
         """
+        add_assumption_doc(
+            type="model assumption",
+            name="Redistribution of recyclate surplus",
+            description=(
+                "Mechanical recyclate exceeding a region's domestic polymer supply, and chemically "
+                "recycled feedstock exceeding its demand for high-value chemicals, are exported to "
+                "regions below that limit, in proportion to their remaining demand."
+            ),
+        )
         trd, flw = self.trade_set, self.flows
         self.redistribute_surplus(trd[market], supply=recyclate, demand=demand)
         flw[f"imports => {market}_market"][...] = trd[market].imports

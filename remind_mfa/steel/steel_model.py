@@ -66,9 +66,10 @@ class SteelModel(CommonModel[SteelCfg]):
             type="calibration",
             name="overall lifetime factor",
             description=(
-                "Time-dependent factor applied to all lifetime means and standard deviations, calibrated "
-                "to reproduce historical scrap consumption. The standard deviation is additionally "
-                "increased by 1.5 to smooth the outflow after rapid stock build-up."
+                "Factor applied to all lifetime means and standard deviations, rising linearly from "
+                "0.9 in 1970 to 1.1 in 2020, calibrated to reproduce historical scrap consumption. "
+                "The standard deviation is additionally multiplied by 1.5 to smooth the outflow "
+                "after rapid stock build-up."
             ),
         )
         lifetime_calibration_prm = fd.Parameter(dims=self.dims["t",])
@@ -126,8 +127,9 @@ class SteelModel(CommonModel[SteelCfg]):
             type="calibration",
             name="scrap rate factor",
             description=(
-                "Time-dependent factor applied to forming and manufacturing losses, calibrated "
-                "to reproduce historical scrap consumption."
+                "Factor applied to the scrap rates (1 - yield) of forming and manufacturing, "
+                "decreasing linearly from 1.4 in 1970 to 0.8 in 2020, calibrated to reproduce "
+                "historical scrap consumption."
             ),
         )
         scrap_rate_factor = blend(
@@ -149,7 +151,17 @@ class SteelModel(CommonModel[SteelCfg]):
             dims=self.dims["t", "u"],
             values=(1 - scrap_rate_factor * (1 - self.parameters["manufacturing_yield"])).values,
         )
-        self.parameters["end_use_split_high_inco"]["Products"] *= 1.5
+        products_share_factor = 1.5
+        add_assumption_doc(
+            type="calibration",
+            name="Products share of the high-income end-use split",
+            value=products_share_factor,
+            description=(
+                "The share of Products in the end-use split of high-income regions is multiplied "
+                "by this value, and the split is renormalized."
+            ),
+        )
+        self.parameters["end_use_split_high_inco"]["Products"] *= products_share_factor
         self.parameters["end_use_split_high_inco"][...] = self.parameters[
             "end_use_split_high_inco"
         ].get_shares_over("u")
@@ -179,7 +191,7 @@ class SteelModel(CommonModel[SteelCfg]):
             name="GDP-dependent forming loss factor",
             description=(
                 "Factor applied to the forming loss rate. "
-                "Decreases from 4 at a GDP per capita of 1000 to 1 at 60000."
+                "Decreases from 2.5 at a GDP per capita of 1000 to 1 at 60000."
             ),
         )
         forming_loss_factor = blend(

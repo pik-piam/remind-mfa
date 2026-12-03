@@ -252,7 +252,7 @@ class CementModel(CommonModel[CementCfg]):
         lifetime_ref = (lifetime_current * gdp).sum_over("r") / gdp.sum_over("r")
 
         add_assumption_doc(
-            type="model switch",
+            type="model assumption",
             name="Lifetime convergence of new age-cohorts",
             value=lifetime_convergence_exponent,
             description=(
