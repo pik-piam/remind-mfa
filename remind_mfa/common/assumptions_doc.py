@@ -18,7 +18,7 @@ def add_assumption_doc(
     and can be printed later using the print_assumptions() function.
     Args:
         type (str): The type of the assumption. Must be one of the allowed types:
-            "ad-hoc fix", "model assumption", "integer number", "expert guess", "literature value", "model switch".
+            "calibration", "model assumption", "integer number", "expert estimate", "literature value", "model switch".
         name (str): The name of the assumption. This should be a short, descriptive name.
         description (str): A thorough explanation of the assumption. Should be understandable for
             users of the model without knowledge of the code.
@@ -35,7 +35,8 @@ def add_assumption_doc(
         line_number=caller.f_lineno,
         source=source,
     )
-    _assumptions.append(assumption)
+    if assumption not in _assumptions:
+        _assumptions.append(assumption)
 
 
 class Assumption(RemindMFABaseModel):
@@ -47,10 +48,10 @@ class Assumption(RemindMFABaseModel):
     value: Optional[Any] = None
     source: Optional[str] = None
     _allowed_types: ClassVar = [
-        "ad-hoc fix",
+        "calibration",
         "model assumption",
         "integer number",
-        "expert guess",
+        "expert estimate",
         "literature value",
         "model switch",
     ]
