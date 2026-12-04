@@ -20,16 +20,18 @@ def get_bottom_up_data_definition() -> RemindMFAPartialDefinition:
     ]
 
     parameters = [
-        RemindMFAParameterDefinition(name="floorspace", dim_letters=("t", "r", "S", "c"),
-                                     description="Historical and projected total buildings floorspace per region and common end use (Residential/Commercial)."),
+        RemindMFAParameterDefinition(name="floorspace_pc", dim_letters=("t", "r", "S", "c"),
+                                     description="Historical and projected net buildings floorspace per capita (m2/cap) per region and common end use (Residential/Commercial)."),
+        RemindMFAParameterDefinition(name="floorspace_net_to_gross", dim_letters=("r", "c"),
+                                     description="Ratio of gross to net floorspace."),
         RemindMFAParameterDefinition(name="residential_type_split", dim_letters=("r", "d"),
                                      description="Split of residential floor area into single-family and multi-family homes."),
         RemindMFAParameterDefinition(name="structure_split", dim_letters=("r", "b", "s"),
                                      description="Split of building end uses into different structure types per region."),
         RemindMFAParameterDefinition(name="concrete_building_mi", dim_letters=("r", "b", "s"),
                                      description="Material intensity of concrete (t/m2) differentiated by building end use and structure."),
-        RemindMFAParameterDefinition(name="unoccupied_residential_stock_share", dim_letters=("r",),
-                                     description="Share of residential stock that is not permanently occupied (vacant dwellings and second homes)."),
+        RemindMFAParameterDefinition(name="unoccupied_floorspace_share", dim_letters=("r", "c"),
+                                     description="Share of the total floorspace stock that is unoccupied (residential: vacant dwellings and second homes). floorspace_pc covers occupied floorspace only; total stock = occupied / (1 - share)."),
     ]
 
     return RemindMFAPartialDefinition(dimensions=dimensions, parameters=parameters)
@@ -72,9 +74,10 @@ def get_bottom_up_system_definition(
 
 bottom_up_scenario_parameters = [
     ExtrapolationDefinition(
-        name="unoccupied_residential_stock_share",
-        dim_letters=("r",),
-        description="Share of residential stock that is not permanently occupied (vacant dwellings and second homes).",
+        name="unoccupied_floorspace_share",
+        dim_letters=("r", "c"),
+        blending_function="poly_mix",
+        description="Share of the total floorspace stock that is unoccupied (residential: vacant dwellings and second homes). floorspace_pc covers occupied floorspace only; total stock = occupied / (1 - share).",
     ),
     ExtrapolationDefinition(
         name="residential_type_split",

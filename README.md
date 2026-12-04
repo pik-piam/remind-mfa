@@ -8,7 +8,7 @@ The model and its methods are described in the following preprint:
 
 > Dürrwächter, J., Weiss, B., Schweiger, L., Hosak, M., Zhang, Q., Diez, T., Hoppe, J., Luderer, G., & Ueckerdt, F. (2026). *The material flow analysis model REMIND-MFA: Global demand scenarios and circular flows for plastics, steel, and cement.* Research Square preprint. [https://doi.org/10.21203/rs.3.rs-11566180/v1](https://doi.org/10.21203/rs.3.rs-11566180/v1)
 
-REMIND-MFA has global coverage. By default, it runs in the 12 world regions of REMIND (region mapping `h12`). It can also run at the resolution of 249 countries (`iso249`) or in a 21-region variant with a finer resolution of Europe (`eu21`). Due to its flexible design and [madrat](https://github.com/pik-piam/madrat)-based data input, both regional and temporal resolution can be adapted easily.
+REMIND-MFA has global coverage. By default, it runs in the 12 world regions of REMIND (region mapping `h12`). It can also run at the resolution of 249 countries (`iso249`), in 155 regions (`gtap155`), or in a 21-region variant with a finer resolution of Europe (`eu21`). Due to its flexible design and [madrat](https://github.com/pik-piam/madrat)-based data input, both regional and temporal resolution can be adapted easily.
 
 ## Installation
 
