@@ -52,7 +52,7 @@ Row 1 sets `recycling_rate` to `0.6` and `recycling_rate_uncertainty` to `0.1` f
 
 ### Aggregate Regions
 
-Region sets form a hierarchy: `iso249` → `eu21` → `h12`. A `Region` in `index` that is not in the current region set, but in one of its aggregations, is applied to all regions it consists of (logged as info). E.g. `{Region: EUR}` in an `eu21` run sets `DEU`, `FRA`, `UKI`, etc.; this also works within lists. Regions in neither set are skipped with a warning. The mappings are read from the `data_in/piam_mappings` submodule (`regional/regionmappingH12.csv`, `regional/regionmapping_21_EU11.csv`).
+Region sets form a hierarchy: `iso249` → `gtap155` → `eu21` → `h12`. A `Region` in `index` that is not in the current region set, but in one of its aggregations, is applied to all regions it consists of (logged as info). E.g. `{Region: EUR}` in an `eu21` run sets `DEU`, `FRA`, `UKI`, etc.; this also works within lists. Regions in neither set are skipped with a warning. The mappings are read from the `data_in/piam_mappings` submodule (`regional/regionmappingH12.csv`, `regional/regionmapping_21_EU11.csv`, `regional/regionmappingGTAP12custom.csv`).
 
 ---
 
