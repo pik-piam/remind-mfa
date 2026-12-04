@@ -611,7 +611,7 @@ class CementParameterReconciliation:
             "floorspace_pc": 0.4,
             "floorspace_net_to_gross": 0.1,
             "population": 0.0,
-            "unoccupied_residential_stock_share": 0.5,
+            "unoccupied_floorspace_share": 0.5,
             # TD parameters
             "cement_loss_rate": 0.2,
             "cement_production": 0.0,

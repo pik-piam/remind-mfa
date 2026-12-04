@@ -301,15 +301,13 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """Total gross floorspace stock (m2) by common end use (c).
 
         Computed from the occupied net floorspace per capita, the population and the
-        net-to-gross ratio. The residential floorspace is scaled up from occupied to total
-        stock (including vacant dwellings and second homes) by the unoccupied residential
-        stock share.
+        net-to-gross ratio. The floorspace is scaled up from occupied to total stock
+        (including vacant floorspace and, for residential, second homes) by the unoccupied
+        floorspace share (share of the total stock): total = occupied / (1 - share).
         """
         floorspace_pc = prm["floorspace_pc"]
         floorspace = floorspace_pc * prm["population"] * prm["floorspace_net_to_gross"]
-        floorspace[{"c": "Residential"}] = floorspace[{"c": "Residential"}] / (
-            1.0 - prm["unoccupied_residential_stock_share"]
-        )
+        floorspace = floorspace / (1.0 - prm["unoccupied_floorspace_share"])
         return floorspace
 
     @staticmethod

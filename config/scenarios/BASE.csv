@@ -36,7 +36,8 @@ flow_approaching_time,cement,30,,"{Region: CHA}",
 concrete_building_mi,cement,1.0,"{year: 2060, type: factor}",,
 structure_split,cement,structure_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their structure split to the global mean
 min_timber_share,cement,0.0,,,Minimum timber share the structure split target is lifted to
-unoccupied_residential_stock_share,cement,0.1,"{year: 2060, type: target}","{Region: CHA}",
+unoccupied_floorspace_share,cement,0.1,"{year: 2060, type: target}","{Region: CHA, Common End Use: Residential}",
+unoccupied_floorspace_share,cement,0.05,"{year: 2060, type: target}","{Region: CHA, Common End Use: Commercial}",
 residential_type_split,cement,residential_type_split_mean,"{year: 2060, type: target}",,Low-GDP regions converge their residential type split to the global mean
 development_gdppc_low,cement,8000,,,GDP per capita below which splits fully converge to their global means
 development_gdppc_high,cement,30000,,,GDP per capita above which regions keep their own splits
