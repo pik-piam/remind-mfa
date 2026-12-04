@@ -174,7 +174,7 @@ def get_cement_definition(
     parameters = [
         # historical + future parameters: if time-dependent (h), they will have to be projected to (t)
         RemindMFAParameterDefinition(name="end_use_split", dim_letters=("h", "r", "u",),
-                                     description="Historical split of cement production into different end uses."),
+                                     description="Historical split of cement use into different end uses."),
         RemindMFAParameterDefinition(name="cement_production", dim_letters=("h", "r"),
                                      description="Historical cement production volume for each region and year."),
         RemindMFAParameterDefinition(name="clinker_ratio", dim_letters=("h", "r"),
@@ -200,7 +200,7 @@ def get_cement_definition(
         RemindMFAParameterDefinition(name="cement_loss_rate", dim_letters=("r",),
                                      description="Share of cement lost during construction."),
         RemindMFAParameterDefinition(name="clinker_loss_rate", dim_letters=("r",),
-                                     description="Share of clinker lost during clinker production."),
+                                     description="Share of clinker lost as cement kiln dust during clinker production."),
         RemindMFAParameterDefinition(name="cement_ratio", dim_letters=("r", "m",),
                                      description="Mass share of cement in each newly produced construction material."),
         RemindMFAParameterDefinition(name="construction_material_split", dim_letters=("r", "m"),
