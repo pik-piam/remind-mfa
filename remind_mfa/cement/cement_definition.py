@@ -174,7 +174,7 @@ def get_cement_definition(
     parameters = [
         # historical + future parameters: if time-dependent (h), they will have to be projected to (t)
         RemindMFAParameterDefinition(name="end_use_split", dim_letters=("r", "u",),
-                                     description="Split of cement production into different end uses."),
+                                     description="Split of cement use into different end uses."),
         RemindMFAParameterDefinition(name="cement_production", dim_letters=("h", "r"),
                                      description="Historical cement production volume for each region and year."),
         RemindMFAParameterDefinition(name="clinker_ratio", dim_letters=("h", "r"),
@@ -200,7 +200,7 @@ def get_cement_definition(
         RemindMFAParameterDefinition(name="cement_losses", dim_letters=(),
                                      description="Share of cement lost during construction."),
         RemindMFAParameterDefinition(name="clinker_losses", dim_letters=(),
-                                     description="Share of clinker lost during clinker production."),
+                                     description="Share of clinker lost as cement kiln dust during clinker production."),
         RemindMFAParameterDefinition(name="cement_ratio", dim_letters=("r", "m",),
                                      description="Mass share of cement in each newly produced construction material."),
         RemindMFAParameterDefinition(name="construction_material_split", dim_letters=("r", "m"),
@@ -247,29 +247,34 @@ scenario_parameters = [
     ),
     PlainDataPointDefinition(
         name="development_gdppc_high",
-        description="GDP per capita (PPP) above which regions keep their own splits. ",
+        description="GDP per capita (PPP) above which regions keep their own splits.",
     ),
     ExtrapolationDefinition(
         name="clinker_ratio",
         dim_letters=("r",),
+        description="Mass share of clinker in newly produced cement.",
     ),
     ExtrapolationDefinition(
         name="cement_ratio",
         dim_letters=("r", "m"),
+        description="Mass share of cement in newly produced construction materials (concrete/mortar).",
     ),
     # cement lifetime is time-dependent and therefore needs (constant) extrapolation first
     ExtrapolationDefinition(
         name="lifetime_mean",
         dim_letters=("r",),
+        description="Mean lifetime of cement stocks.",
     ),
     ExtrapolationDefinition(
         name="lifetime_std",
         dim_letters=("r",),
+        description="Standard deviation of the lifetime of cement stocks.",
     ),
     ExtrapolationDefinition(
         name="reuse_share",
         dim_letters=("r", "m"),
         create_new=True,
+        description="Share of end-of-life construction materials that is reused.",
     ),
 ]
 

@@ -3,31 +3,31 @@
 | System environment                 |
 | Feedstock supply (fossil)          |
 | Feedstock supply (biomass)         |
-| Feedstock supply (daccu)           |
-| Feedstock supply (ccu)             |
-| High Value Chemical Production     |
-| C4 Production                      |
-| Primary Production                 |
-| Primary Market                     |
+| Feedstock supply (DACCU)           |
+| Feedstock supply (CCU)             |
+| HVC production                     |
+| C4 production                      |
+| Polymerization                     |
+| Primary market                     |
 | Manufacturing                      |
-| Manufactured Products Market       |
-| Use Phase                          |
-| Waste Collection                   |
+| Manufactured products market       |
+| Use phase                          |
+| End-of-life management             |
 | Reuse                              |
-| Waste Market                       |
-| Mechanical Recycling               |
-| Chemical Recycling                 |
+| Waste market                       |
+| Mechanical recycling               |
+| Chemical recycling                 |
 | Incineration                       |
 | Landfilled                         |
-| Waste Sorting                      |
+| Sorting                            |
 | Uncollected                        |
 | Uncontrolled                       |
 | Emissions                          |
 | Captured                           |
 | Atmosphere                         |
-| Other Reactants                    |
+| Other reactants                    |
 | Losses                             |
-| Auxiliary Recyclate Trade          |
-| Auxiliary Recycled Feedstock Trade |
+| Auxiliary recyclate trade          |
+| Auxiliary recycled feedstock trade |
 | Imports                            |
 | Exports                            |

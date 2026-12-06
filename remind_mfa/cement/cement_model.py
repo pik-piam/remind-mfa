@@ -1,5 +1,6 @@
 import logging
-from typing import Optional
+from functools import cached_property
+from typing import TYPE_CHECKING, Optional
 from copy import deepcopy
 import numpy as np
 import flodym as fd
@@ -18,10 +19,12 @@ from remind_mfa.cement.cement_mfa_system_historical import InflowDrivenHistorica
 from remind_mfa.cement.cement_mfa_system_future import StockDrivenCementMFASystem
 from remind_mfa.cement.cement_mappings import CementDisplayNames
 from remind_mfa.cement.cement_export import CementDataExporter
-from remind_mfa.cement.cement_visualization import CementVisualizer
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.cement.cement_definition import scenario_parameters as cement_scn_prm_def
 from remind_mfa.cement.cement_parameter_reconciliation import CementParameterReconciliation
+
+if TYPE_CHECKING:
+    from remind_mfa.cement.cement_visualization import CementVisualizer
 
 
 def converge_lifetime_factor(
@@ -61,13 +64,18 @@ class CementModel(CommonModel[CementCfg]):
 
     ConfigCls = CementCfg
     DataExporterCls = CementDataExporter
-    VisualizerCls = CementVisualizer
     DisplayNamesCls = CementDisplayNames
     HistoricalMFASystemCls = InflowDrivenHistoricalCementMFASystem
     FutureMFASystemCls = StockDrivenCementMFASystem
     BottomUpMFASystemCls = StockDrivenBottomUpCementMFASystem
     custom_scn_prm_def = cement_scn_prm_def
     get_definition = staticmethod(get_cement_definition)
+
+    @cached_property
+    def visualizer(self) -> CementVisualizer:
+        from remind_mfa.cement.cement_visualization import CementVisualizer
+
+        return CementVisualizer(cfg=self.cfg.visualization, display_names=self.display_names)
 
     @property
     def bottom_up_active(self) -> bool:
@@ -79,6 +87,11 @@ class CementModel(CommonModel[CementCfg]):
         if self.bottom_up_active:
             definitions = definitions + bottom_up_scenario_parameters
         return definitions
+
+    def scenario_parameter_doc_groups(self) -> dict[str, list]:
+        return super().scenario_parameter_doc_groups() | {
+            f"{self.name.capitalize()} (bottom-up module)": bottom_up_scenario_parameters
+        }
 
     def get_inactive_scenario_parameter_names(self) -> set[str]:
         if self.bottom_up_active:
@@ -272,6 +285,7 @@ class CementModel(CommonModel[CementCfg]):
             "lifetime_factor_cohort",
         )
         bu_mfa = self.make_mfa(
+            historical=False,
             definition=self.get_definition(self.cfg, historical=False, bottom_up=True),
             mfasystem_class=self.BottomUpMFASystemCls,
         )
@@ -324,6 +338,7 @@ class CementModel(CommonModel[CementCfg]):
         # compute reconciled historical top-down mfa
         self.td_hist_mfa_reconciled = self.make_mfa(historical=True)
         self.td_hist_mfa_reconciled.compute()
+        self.td_hist_mfa_reconciled.clear_recomputable_caches()
 
         # save reconciled top-down historical mfa for reconciled stock extrapolation
         self.historical_mfa = self.td_hist_mfa_reconciled
@@ -337,12 +352,14 @@ class CementModel(CommonModel[CementCfg]):
         self.td_mfa_reconciled.compute(
             self.td_stock_reconciled, self.td_hist_mfa_reconciled.trade_set
         )
+        self.td_mfa_reconciled.clear_recomputable_caches()
 
         # compute reconciled future bottom-up mfa
         self.bu_mfa_reconciled = self.make_bottom_up_mfa()
         self.bu_mfa_reconciled.compute(
             self.td_mfa_reconciled.stocks["use"], self.td_hist_mfa_reconciled.trade_set
         )
+        self.bu_mfa_reconciled.clear_recomputable_caches()
 
         # overwrite future_mfa with update
         self.future_mfa = self.bu_mfa_reconciled
@@ -362,6 +379,9 @@ class CementModel(CommonModel[CementCfg]):
         logging.info(f"Starting parameter reconciliation (max_iter={max_iter}, tol={tol})...")
 
         ref_mfa = self.make_mfa(historical=True)
+        # The reconciliation also needs the bottom-up parameters over the full time (e.g.
+        # floorspace), and returns the corrected parameters as the new model parameters.
+        ref_mfa.parameters = self.parameters
         ref_mfa.trade_set = (
             self.historical_mfa.trade_set
         )  # trade is not altered during reconciliation, so we can just take it from the already computed historical MFA

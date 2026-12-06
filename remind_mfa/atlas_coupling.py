@@ -120,7 +120,6 @@ class CouplingPaths:
     mfa_pipeline_mapping: dict[Path, Path]
     input_data_path: Path
     region_dimension_path: Path
-    time_dimension_path: Path
 
 
 def get_model_spec(model: ModelNames) -> ModelSpec:
@@ -180,9 +179,8 @@ def get_coupling_paths(
         # same suffix as CommonDataExporter.run_path with export.run_suffix
         run_name += f"_{run_label}"
     export_path = _resolve_path(export_cfg["path"], root)
-    atlas_export_path = export_path / f"{export_cfg['prefix']}_series" / run_name / "atlas"
+    atlas_export_path = export_path / f"{export_cfg['prefix']}_batch" / run_name / "atlas"
     input_data_path = _resolve_path(config["input"]["input_data_path"], root)
-    dimensions_path = input_data_path / "dimensions" / spec.name
 
     if not spec.mfa_pipeline_mapping:
         raise AtlasCouplingError(
@@ -205,7 +203,6 @@ def get_coupling_paths(
         mfa_pipeline_mapping=mfa_pipeline_mapping,
         input_data_path=input_data_path,
         region_dimension_path=input_data_path / "parameters" / "regionmapping.csv",
-        time_dimension_path=dimensions_path / "time.csv",
     )
 
 

@@ -23,7 +23,7 @@ PICKLE_NAME = "model.pickle"
 
 if not RUNS:
     # Interactively choose from all run folders in the directory, including those bundled in a
-    # <prefix>_series folder (export.bundle_export = true)
+    # <prefix>_batch folder (export.bundle_export = true)
     available_files = sorted(
         {*DIRECTORY.glob(f"*/{PICKLE_NAME}"), *DIRECTORY.glob(f"*/*/{PICKLE_NAME}")}
     )
