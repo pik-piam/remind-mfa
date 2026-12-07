@@ -138,3 +138,73 @@ def test_scenario_reader_skips_inactive_parameters(tmp_path):
 
     with pytest.raises(ValueError, match="undefined scenario parameter 'module_share'"):
         make_reader(set()).get_parameters()
+
+
+@pytest.fixture
+def child_scenarios_path(tmp_path):
+    """Scenarios BASE and CHILD (inheriting from BASE), setting `share` and `factor`."""
+    scenarios_path = tmp_path / "scenarios"
+    scenarios_path.mkdir()
+    (scenarios_path / "inheritance.csv").write_text(
+        "scenario,parent,\nBASE,\nCHILD,BASE\n", encoding="utf-8"
+    )
+    (scenarios_path / "BASE.csv").write_text(
+        "parameter,models,value,extra,index,description\nshare,all,1.0,,,\nfactor,all,1.0,,,\n",
+        encoding="utf-8",
+    )
+    (scenarios_path / "CHILD.csv").write_text(
+        "parameter,models,value,extra,index,description\nshare,all,2.0,,,\n", encoding="utf-8"
+    )
+    return scenarios_path
+
+
+def make_child_reader(
+    scenarios_path, parameter_switches: dict[str, bool], name: str = "CHILD"
+) -> ScenarioReader:
+    dims = fd.DimensionSet(dim_list=[fd.Dimension(name="Region", letter="r", items=EU21_REGIONS)])
+    return ScenarioReader(
+        name=name,
+        base_path=str(scenarios_path),
+        model=ModelNames.CEMENT,
+        dims=dims,
+        parameter_definitions=[
+            RemindMFAParameterDefinition(name="share", dim_letters=("r",)),
+            RemindMFAParameterDefinition(name="factor", dim_letters=("r",)),
+        ],
+        parameter_switches=parameter_switches,
+    )
+
+
+@pytest.mark.parametrize(
+    "parameter_switches, expected_share",
+    [({}, 2.0), ({"share": True}, 2.0), ({"share": False}, 1.0)],
+)
+def test_scenario_reader_switches_off_parameters_of_selected_scenario(
+    child_scenarios_path, parameter_switches, expected_share
+):
+    parameters = make_child_reader(child_scenarios_path, parameter_switches).get_parameters()
+    assert parameters["share"].values.tolist() == [expected_share] * len(EU21_REGIONS)
+    assert parameters["factor"].values.tolist() == [1.0] * len(EU21_REGIONS)
+
+
+def test_scenario_reader_applies_parent_scenarios_of_switched_off_parameters(
+    child_scenarios_path,
+):
+    # `factor` is only set by the parent scenario, which is applied in full
+    parameters = make_child_reader(child_scenarios_path, {"factor": False}).get_parameters()
+    assert parameters["factor"].values.tolist() == [1.0] * len(EU21_REGIONS)
+
+
+@pytest.mark.parametrize("is_on", [True, False])
+def test_scenario_reader_rejects_unknown_parameter_switches(child_scenarios_path, is_on):
+    reader = make_child_reader(child_scenarios_path, {"shares": is_on})
+    with pytest.raises(ValueError, match=r"Unknown scenario parameters \['shares'\]"):
+        reader.get_parameters()
+
+
+def test_scenario_reader_switches_off_parameters_of_scenario_without_parent(
+    child_scenarios_path,
+):
+    # BASE has no parent scenario, so no scenario sets `share`
+    reader = make_child_reader(child_scenarios_path, {"share": False}, name="BASE")
+    assert reader.get_parameters()["share"].values.tolist() == [0.0] * len(EU21_REGIONS)

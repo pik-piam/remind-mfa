@@ -184,6 +184,7 @@ class CommonModel[CfgT: CommonCfg]:
             parameter_definitions=self.get_scenario_parameter_definitions(),
             region_mappings_path=str(self.data_reader.region_mappings_path),
             inactive_parameters=self.get_inactive_scenario_parameter_names(),
+            parameter_switches=self.cfg.model_switches.scenario_parameter_switches,
         )
         self.scenario_parameters = scenario_reader.get_parameters()
         # scenario parameters used within the MFA systems
