@@ -199,7 +199,7 @@ class ScenarioReader(RemindMFABaseModel):
                 logging.debug(
                     f"Scenario '{name}': skipping inactive scenario parameters {inactive}."
                 )
-            if name == self.name: # True in first iteration
+            if name == self.name:  # True in first iteration
                 self._switch_off_parameters(scenario)
             scenario.data = self._resolve_regions(scenario)
             self._scenarios.insert(0, scenario)
