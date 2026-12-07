@@ -7,19 +7,19 @@
 | Feedstock supply (CCU)             |
 | HVC production                     |
 | C4 production                      |
-| Polymerization                     |
+| Primary production                 |
 | Primary market                     |
 | Manufacturing                      |
 | Manufactured products market       |
 | Use phase                          |
-| End-of-life management             |
+| Waste collection                   |
 | Reuse                              |
 | Waste market                       |
 | Mechanical recycling               |
 | Chemical recycling                 |
 | Incineration                       |
 | Landfilled                         |
-| Sorting                            |
+| Waste sorting                      |
 | Uncollected                        |
 | Uncontrolled                       |
 | Emissions                          |

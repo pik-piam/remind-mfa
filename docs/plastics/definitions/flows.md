@@ -13,11 +13,11 @@
 | t, e, r       | Feedstock supply (biomass)         | HVC production                     |
 | t, e, r       | Feedstock supply (DACCU)           | HVC production                     |
 | t, e, r       | Feedstock supply (CCU)             | HVC production                     |
-| t, e, r       | HVC production                     | Polymerization                     |
-| t, e, r       | C4 production                      | Polymerization                     |
-| t, e, r       | Other reactants                    | Polymerization                     |
-| t, e, r, p    | Polymerization                     | Primary market                     |
-| t, e, r       | Polymerization                     | Losses                             |
+| t, e, r       | HVC production                     | Primary production                 |
+| t, e, r       | C4 production                      | Primary production                 |
+| t, e, r       | Other reactants                    | Primary production                 |
+| t, e, r, p    | Primary production                 | Primary market                     |
+| t, e, r       | Primary production                 | Losses                             |
 | t, e, r, p    | Primary market                     | Manufacturing                      |
 | t, e, r, p    | Primary market                     | Exports                            |
 | t, e, r, p    | Imports                            | Primary market                     |
@@ -25,15 +25,15 @@
 | t, e, r, p, u | Manufactured products market       | Use phase                          |
 | t, e, r, p, u | Manufactured products market       | Exports                            |
 | t, e, r, p, u | Imports                            | Manufactured products market       |
-| t, e, r, p, u | Use phase                          | End-of-life management             |
-| t, e, r, p, u | End-of-life management             | Reuse                              |
+| t, e, r, p, u | Use phase                          | Waste collection                   |
+| t, e, r, p, u | Waste collection                   | Reuse                              |
 | t, e, r, p, u | Reuse                              | Use phase                          |
-| t, e, r, p    | End-of-life management             | Sorting                            |
-| t, e, r, p    | End-of-life management             | Uncollected                        |
-| t, e, r, p    | Sorting                            | Mechanical recycling               |
-| t, e, r, p    | Sorting                            | Chemical recycling                 |
-| t, e, r, p    | Sorting                            | Landfilled                         |
-| t, e, r, p    | Sorting                            | Incineration                       |
+| t, e, r, p, u | Waste collection                   | Waste sorting                      |
+| t, e, r, p    | Waste collection                   | Uncollected                        |
+| t, e, r, p    | Waste sorting                      | Mechanical recycling               |
+| t, e, r, p    | Waste sorting                      | Chemical recycling                 |
+| t, e, r, p    | Waste sorting                      | Landfilled                         |
+| t, e, r, p    | Waste sorting                      | Incineration                       |
 | t, e, r, p    | Uncollected                        | Uncontrolled                       |
 | t, e, r, p    | Mechanical recycling               | Auxiliary recyclate trade          |
 | t, e, r, p    | Auxiliary recyclate trade          | Primary market                     |
@@ -46,8 +46,8 @@
 | t, e, r       | Emissions                          | Captured                           |
 | t, e, r       | Emissions                          | Atmosphere                         |
 | t, e, r       | Captured                           | Feedstock supply (CCU)             |
-| t, e, r, p    | Waste market                       | Sorting                            |
-| t, e, r, p    | Sorting                            | Waste market                       |
+| t, e, r, p    | Waste market                       | Waste sorting                      |
+| t, e, r, p    | Waste sorting                      | Waste market                       |
 | t, e, r, p    | Waste market                       | Exports                            |
 | t, e, r, p    | Imports                            | Waste market                       |
 | t, e, r, p    | Auxiliary recyclate trade          | Exports                            |
