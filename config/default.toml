@@ -10,6 +10,7 @@
         scenario = "SSP2"
         stock_extrapolation_class_name = "LogisticExtrapolation"
         lifetime_model_name = "LogNormalLifetime"
+        end_future = 2100
 
     [base.transience]
         # EU-MFA data from TRANSIENCE is only available for steel and plastics
@@ -35,7 +36,7 @@
         consumption.per_capita = true
         sankey.do_visualize = false
         sankey.plotter_args.slice_dict = { "t" = 2050 }
-        sankey.plotter_args.exclude_processes = ["sysenv"]
+        sankey.plotter_args.exclude_processes = ["sysenv", "imports", "exports"]
         sankey.plotter_args.exclude_flows = []
         extrapolation.do_visualize = true
         end_use_split.do_visualize = false
@@ -47,15 +48,23 @@
         # prefix = "test"
         pickle.do_export = true
         csv.do_export = true
-        iamc.do_export = false
+        iamc_reporting.do_export = false
+        iamc_raw.do_export = false
         mrindustry.do_export = false
         atlas.do_export = false
         assumptions.do_export = false
         docs.do_export = false
+        docs.apply_mappings = true
 
 [plastics]
     # region_mapping is inherited from [base.input] ('h12'). The EU-MFA plastics inputs are
     # converted from EU27+3 to the h12 EUR region by scripts/map_EU-MFA_flows.py.
+
+    [plastics.model_switches]
+        start_historical = 1950
+        end_historical = 2024
+        # TRANSIENCE runs end in 2050
+        end_future = 2050
 
     [plastics.transience]
         transience_run = true
@@ -74,6 +83,12 @@
         scenario_params.do_visualize = false
 
 [steel]
+    [steel.model_switches]
+        start_historical = 1900
+        end_historical = 2022
+        # TRANSIENCE runs end in 2050
+        end_future = 2050
+
     [steel.transience]
         transience_run = true
         baseline_pickle_path = '' #'2026-09-15--17-01-13_steel_SSP2_h12_Baseline_Steel_01_06_2026_default'
@@ -88,6 +103,8 @@
 
 [cement]
     [cement.model_switches]
+        start_historical = 1880
+        end_historical = 2025
         carbonation = false
         parameter_reconciliation = false
 
@@ -98,7 +115,4 @@
         clinker_production.do_visualize = false
         cement_production.do_visualize = true
         construction.do_visualize = false
-        sankey.plotter_args.split_flows_by = "End Use"
-        sankey.plotter_args.color_scheme = "blueish"
-        sankey.plotter_args.flow_color = "hsl(230,20,70)"
         carbonation.do_visualize = false

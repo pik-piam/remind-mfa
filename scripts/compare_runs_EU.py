@@ -81,7 +81,7 @@ from plotly.subplots import make_subplots
 # name, and runs of all models share one directory.
 EXPORT_DIR = "data_out/transience"
 PICKLE_NAME = "model.pickle"
-# flat runs, and runs nested in a ``<prefix>_series`` folder (export.bundle_export = true)
+# flat runs, and runs nested in a ``<prefix>_batch`` folder (export.bundle_export = true)
 RUN_GLOBS = (f"*/{PICKLE_NAME}", f"*/*/{PICKLE_NAME}")
 
 MODELS = ("steel", "plastics")

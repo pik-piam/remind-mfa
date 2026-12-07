@@ -27,8 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Defaults of config/default.toml: [base.export] path / [base.input] input_data_path.
 EXPORT_ROOT = REPO_ROOT / "data_out"
 VALIDATION_FILE = REPO_ROOT / "data_in" / "validation" / "validation.mif"
-# "iamc" is a flat dataset, so the exporter writes this file directly into the run folder.
-IAMC_FILENAME = "output_iamc.xlsx"
+# "iamc_reporting" is a flat dataset, so the exporter writes this file directly into the run folder.
+IAMC_FILENAME = "iamc_reporting.xlsx"
 
 # ID columns of the (wide) IAMC format; everything else is a year column.
 ID_COLUMNS = ["model", "scenario", "region", "variable", "unit"]
@@ -93,7 +93,7 @@ def find_latest_iamc(material: str, search_root: Path) -> Path:
     """Newest IAMC export below ``search_root`` whose run folder belongs to ``material``.
 
     The search is recursive, so nested export roots (``data_out/transience/<run>/``) and the
-    series folders of a bundled export are covered as well. Run folders are named
+    batch folders of a bundled export are covered as well. Run folders are named
     ``<prefix>_<model>_<scenario>_<region_mapping>``, which is what the material is matched
     against.
     """

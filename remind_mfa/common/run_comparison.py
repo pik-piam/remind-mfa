@@ -224,9 +224,6 @@ class RunInfo:
             path: ``model.pickle`` of a run or the run directory holding it, or an IAMC
                 ``.xlsx`` workbook.
             label: Name to show the run under; defaults to the name of the run directory.
-
-        Raises:
-            FileNotFoundError: If there is no file at ``path``.
         """
         path = Path(path)
         if (path / "model.pickle").is_file():
@@ -289,9 +286,6 @@ def load_run(path: Path, label: str) -> LoadedRun:
     Args:
         path: ``model.pickle`` of a run, or an IAMC ``.xlsx`` workbook.
         label: Label to show the run under.
-
-    Raises:
-        RuntimeError: If a pickle was written by an incompatible version of the model code.
     """
     path = Path(path)
     data = _load_model(path) if path.suffix == ".pickle" else pyam.IamDataFrame(str(path))
@@ -512,9 +506,6 @@ def frame_figures(
 
     Returns:
         The figures by run label, in the order of the runs.
-
-    Raises:
-        ValueError: If a column is mapped to several channels, or there is nothing to plot.
     """
     channels = [column for column in (facet, color) if column is not None]
     if len({x, *channels}) <= len(channels):
@@ -527,7 +518,7 @@ def frame_figures(
     items = {column: [str(item) for item in ordered_items(df[column])] for column in channels}
     x_items = [item for item in ordered_items(df[x]) if not pd.isna(item)]
     # as text, items a variable lacks the dimension of (NaN) stay in the groups as "nan"
-    df = df.assign(**{column: df[column].astype(str) for column in channels})
+    df = df.assign(**{column: df[column].map(str) for column in channels})
     totals = df.groupby([RUN_COLUMN, *channels, x], observed=True)[VALUE_COLUMN].sum()
     if shares:
         within = [RUN_COLUMN, *([facet] if facet else []), x]
@@ -812,7 +803,7 @@ def visualization_cfg(
     """A copy of a run's visualization config that plots headlessly.
 
     Args:
-        base: Visualization config of a run, usually ``run.model.visualizer.cfg``. Its class
+        base: Visualization config of a run, usually ``run.model.cfg.visualization``. Its class
             (e.g. ``SteelVisualizationCfg``) and plot settings are kept.
         plots: Plot groups to switch on or off, by field name (see :func:`plot_toggles`).
     """
@@ -849,8 +840,8 @@ def standard_figures(run: LoadedRun, cfg: VisualizationCfg) -> dict[str, go.Figu
     but nothing is shown or written. Use :func:`visualization_cfg` to derive ``cfg``.
     """
     model = run.model
-    visualizer = type(model).VisualizerCls(cfg=cfg, display_names=type(model).DisplayNamesCls())
     renderer = pio.renderers.default  # constructing a visualizer changes the global renderer
+    visualizer = type(model.visualizer)(cfg=cfg, display_names=model.display_names)
     try:
         visualizer.visualize(model)
     finally:

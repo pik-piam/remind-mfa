@@ -1,7 +1,8 @@
 import copy
 import logging
+from functools import cached_property
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 import flodym as fd
 import numpy as np
 
@@ -12,20 +13,20 @@ from remind_mfa.common.common_definition import scenario_parameters as common_sc
 from remind_mfa.common.common_data_reader import CommonDataReader
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_export import CommonDataExporter
-from remind_mfa.common.common_visualization import CommonVisualizer
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.common_definition import RemindMFADefinition
 from remind_mfa.common.trade import TradeSet
 from remind_mfa.common.parameter_extrapolation import ParameterExtrapolationManager
-from remind_mfa.common.data_transformations import Bound, BoundList
 from remind_mfa.common.stock_extrapolation import StockExtrapolation
+
+if TYPE_CHECKING:
+    from remind_mfa.common.common_visualization import CommonVisualizer
 
 
 class CommonModel[CfgT: CommonCfg]:
 
     ConfigCls = CommonCfg
     DataExporterCls = CommonDataExporter
-    VisualizerCls = CommonVisualizer
     DisplayNamesCls = CommonDisplayNames
     HistoricalMFASystemCls = CommonMFASystem
     FutureMFASystemCls = CommonMFASystem
@@ -53,12 +54,12 @@ class CommonModel[CfgT: CommonCfg]:
         self.select_driver_scen()
         self.modify_parameters()
         self.calculate_derived_parameters()
-        self.init_export_and_visualization()
 
     def run(self):
         logging.info("Running historical MFA system...")
         self.historical_mfa = self.make_mfa(historical=True)
         self.historical_mfa.compute()
+        self.historical_mfa.clear_recomputable_caches()
 
         logging.info("Extrapolating parameters...")
         self.transfer_historical_parameters()
@@ -82,6 +83,7 @@ class CommonModel[CfgT: CommonCfg]:
         self.future_mfa.compute(
             stock_projection, historical_trade, self.baseline_trade, self.baseline_flows
         )
+        self.future_mfa.clear_recomputable_caches()
 
     @property
     def name(self) -> str:
@@ -91,7 +93,29 @@ class CommonModel[CfgT: CommonCfg]:
         self.data_writer.export(model=self)
 
     def visualize(self):
+        if not self.cfg.visualization.do_visualize:
+            return
         self.visualizer.visualize(model=self)
+
+    @cached_property
+    def display_names(self) -> CommonDisplayNames:
+        """Display names shared by the data exporter and the visualizer."""
+        return self.DisplayNamesCls()
+
+    @cached_property
+    def data_writer(self) -> CommonDataExporter:
+        """Data exporter of the model."""
+        return self.DataExporterCls(cfg=self.cfg.export, display_names=self.display_names)
+
+    @cached_property
+    def visualizer(self) -> CommonVisualizer:
+        """Visualizer of the model. Overridden by each model.
+
+        Imported on first use, so plotting libraries are only loaded when visualizing.
+        """
+        from remind_mfa.common.common_visualization import CommonVisualizer
+
+        return CommonVisualizer(cfg=self.cfg.visualization, display_names=self.display_names)
 
     def set_definition(self):
         self.definition_historical = self.get_definition(self.cfg, historical=True)
@@ -156,6 +180,11 @@ class CommonModel[CfgT: CommonCfg]:
     def get_scenario_parameter_definitions(self) -> list:
         """Definitions of the scenario parameters of the active model modules."""
         return common_scn_prm_def + self.custom_scn_prm_def
+
+    def scenario_parameter_doc_groups(self) -> dict[str, list]:
+        """Model-specific scenario parameter definitions for the docs, by subsection title.
+        Includes the definitions of inactive model modules."""
+        return {self.name.capitalize(): self.custom_scn_prm_def}
 
     def get_inactive_scenario_parameter_names(self) -> set[str]:
         """Names of scenario parameters of inactive model modules, whose scenario rows are skipped."""
@@ -244,17 +273,6 @@ class CommonModel[CfgT: CommonCfg]:
         """Transfer parameters from historical to future MFA system if needed, e.g. material splits of plastics stock."""
         pass
 
-    def init_export_and_visualization(self):
-        display_names = self.DisplayNamesCls()
-        self.data_writer = self.DataExporterCls(
-            cfg=self.cfg.export,
-            display_names=display_names,
-        )
-        self.visualizer = self.VisualizerCls(
-            cfg=self.cfg.visualization,
-            display_names=display_names,
-        )
-
     def make_mfa(
         self,
         historical: bool = True,
@@ -262,11 +280,17 @@ class CommonModel[CfgT: CommonCfg]:
         mfasystem_class: Optional[type[CommonMFASystem]] = None,
     ) -> CommonMFASystem:
         """Build an MFA system. `definition` and `mfasystem_class` default to the
-        historical/future ones selected by `historical` when not given explicitly."""
+        historical/future ones selected by `historical` when not given explicitly.
+
+        A historical system gets the parameters restricted to historical years.
+        """
         if definition is None:
             definition = self.definition_historical if historical else self.definition_future
         if mfasystem_class is None:
             mfasystem_class = self.HistoricalMFASystemCls if historical else self.FutureMFASystemCls
+        parameters = (
+            self._restrict_parameters_to_historical_time() if historical else self.parameters
+        )
 
         processes = fd.make_processes(definition.processes)
         flows = fd.make_empty_flows(
@@ -286,13 +310,31 @@ class CommonModel[CfgT: CommonCfg]:
 
         return mfasystem_class(
             cfg=self.cfg,
-            parameters=self.parameters,
+            parameters=parameters,
             processes=processes,
             dims=self.dims,
             flows=flows,
             stocks=stocks,
             trade_set=trade_set,
         )
+
+    def _restrict_parameters_to_historical_time(self) -> dict[str, fd.Parameter]:
+        """The parameters, with those over time ``t`` restricted to historical time ``h``.
+
+        Returns:
+            dict[str, fd.Parameter]: A new dictionary. Parameters without a time dimension are
+                the same objects as in `parameters`, the others are copies over ``h``.
+        """
+        historical_time = self.dims["h"]
+        parameters = {}
+        for name, parameter in self.parameters.items():
+            if "t" in parameter.dims.letters:
+                sliced = parameter[{"t": historical_time}]
+                parameter = fd.Parameter(
+                    dims=sliced.dims, values=sliced.values, name=parameter.name
+                )
+            parameters[name] = parameter
+        return parameters
 
     def get_stock_end_use_split_limit(self):
         prm = self.parameters
@@ -312,29 +354,12 @@ class CommonModel[CfgT: CommonCfg]:
             end_use_specific_sat_level * time_factor[{"t": self.dims["h"]}]
         )
 
-        # after normalization, target saturation level is 1 across all regions and end-uses.
-        sat_level_bound = Bound(
-            var_name="saturation_level",
-            lower_bound=1,
-            upper_bound=1,
-        )
-        growth_rate_bound = Bound(
-            var_name="growth_rate",
-            lower_bound=0,
-            upper_bound=np.inf,
-        )
-        bound_list_obj = BoundList(
-            target_dims=self.dims["u",],
-            bound_list=[sat_level_bound, growth_rate_bound],
-        )
-
         self.stock_handler = StockExtrapolation(
             cfg=self.cfg.model_switches,
             historical_stocks=normalized_historical_stock,
             dims=self.dims,
             parameters=self.parameters,
             target_dim_letters="all",
-            bound_list=bound_list_obj,
             lifetime=self.parameters["lifetime_mean"],
         )
         self.stock_handler.extrapolate()
