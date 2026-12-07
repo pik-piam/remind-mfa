@@ -300,6 +300,10 @@ class SteelMFASystem(CommonMFASystem):
         systems compute the scrap differently, and the maximum scrap share changes historical
         results or starts from a different scrap share.
 
+        TRANSIENCE runs deviate from the historical system on purpose: the stock outflow of the EU
+        region comes from EU-MFA, and historical scrap exports are capped to the resulting scrap
+        supply. There, a difference is only logged.
+
         Args:
             historical_mfa (SteelMFASystemHistorical): The computed historical steel system.
         """
@@ -324,13 +328,22 @@ class SteelMFASystem(CommonMFASystem):
             for name, (future, past) in compared.items()
             if not np.allclose(future.values, past.cast_values_to(future.dims), rtol=1e-6)
         ]
-        if differing:
-            raise ValueError(
-                f"In historical years, the {', '.join(differing)} of the future steel system "
-                "differ from the historical steel system. Most likely, "
-                "SteelMFASystemHistorical.compute_flows and SteelMFASystem.compute_flows compute "
-                "the scrap differently."
+        if not differing:
+            return
+        message = (
+            f"In historical years, the {', '.join(differing)} of the future steel system "
+            "differ from the historical steel system."
+        )
+        if self.cfg.transience.transience_run:
+            logging.warning(
+                f"{message} This is expected in TRANSIENCE runs, which use EU-MFA data for "
+                f"{EU_MFA_REGION} and cap historical scrap exports accordingly."
             )
+            return
+        raise ValueError(
+            f"{message} Most likely, SteelMFASystemHistorical.compute_flows and "
+            "SteelMFASystem.compute_flows compute the scrap differently."
+        )
 
     def cap_scrap_imports_to_usable_scrap(
         self, max_scrap_production: fd.FlodymArray, domestic_scrap: fd.FlodymArray

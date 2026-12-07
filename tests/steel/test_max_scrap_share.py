@@ -1,5 +1,8 @@
 """Tests of the historical scrap share and the check that the future steel system reproduces it."""
 
+import logging
+from types import SimpleNamespace
+
 import flodym as fd
 import numpy as np
 import pytest
@@ -96,7 +99,7 @@ def test_historical_scrap_input_is_the_available_scrap_up_to_the_maximum_scrap_s
 
 
 def make_future_system(
-    available_scrap: list[float], max_scrap_share: list[float]
+    available_scrap: list[float], max_scrap_share: list[float], transience_run: bool = False
 ) -> SteelMFASystem:
     """Future steel system with the production flows of the given available scrap and maximum
     scrap share per region, the same in all years."""
@@ -111,7 +114,12 @@ def make_future_system(
         time_letter="t",
     )
     return SteelMFASystem.model_construct(
-        dims=DIMS, parameters={}, processes=processes, flows=flows, stocks={}
+        dims=DIMS,
+        parameters={},
+        processes=processes,
+        flows=flows,
+        stocks={},
+        cfg=SimpleNamespace(transience=SimpleNamespace(transience_run=transience_run)),
     )
 
 
@@ -148,3 +156,12 @@ def test_check_fails_where_the_systems_compute_the_scrap_differently(
     system = make_future_system(available_scrap, max_scrap_share)
     with pytest.raises(ValueError, match=f"the .*{differing}.* of the future steel system"):
         system.check_historical_scrap_flows(historical_system)
+
+
+def test_check_only_warns_in_transience_runs(
+    historical_system: SteelMFASystemHistorical, caplog: pytest.LogCaptureFixture
+):
+    system = make_future_system([35, 90, 0], [0.3, 0.7, 0.7], transience_run=True)
+    with caplog.at_level(logging.WARNING):
+        system.check_historical_scrap_flows(historical_system)
+    assert "the available scrap of the future steel system" in caplog.text
