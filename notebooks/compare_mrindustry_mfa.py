@@ -352,9 +352,7 @@ def _(px, region, scenario, steel_selection):
         y="value",
         color="Source",
         facet_row="Variable",
-        category_orders={
-            "Variable": ["ue_steel_total", "ue_steel_primary", "ue_steel_secondary"]
-        },
+        category_orders={"Variable": ["ue_steel_total", "ue_steel_primary", "ue_steel_secondary"]},
         markers=True,
         height=900,
         labels={"value": "Gt/yr"},
@@ -448,13 +446,9 @@ def _(cement_run_picker, missing_callout, pd, to_remind_regions):
         )
         # Production-weighted clinker ratio of the REMIND regions
         _clinker["value"] = _clinker["value"] * _clinker["cement_clinker_ratio"]
-        _clinker = to_remind_regions(
-            _clinker.drop(columns="cement_clinker_ratio"), "MFA clinker"
-        )
+        _clinker = to_remind_regions(_clinker.drop(columns="cement_clinker_ratio"), "MFA clinker")
         _production = to_remind_regions(_production, "MFA cement production")
-        _clinker = _clinker.merge(
-            _production, on=["Time", "Region"], suffixes=("", "_production")
-        )
+        _clinker = _clinker.merge(_production, on=["Time", "Region"], suffixes=("", "_production"))
         _clinker["value"] = _clinker["value"] / _clinker.pop("value_production").where(
             lambda production: production != 0
         )
@@ -486,9 +480,7 @@ def _(mfa_cement, pd, region, remind_data, scenario):
             *([mfa_cement] if mfa_cement is not None else []),
         ]
     )
-    cement_selection = cement_selection[cement_selection["Region"] == region].sort_values(
-        "Time"
-    )
+    cement_selection = cement_selection[cement_selection["Region"] == region].sort_values("Time")
     return (cement_selection,)
 
 

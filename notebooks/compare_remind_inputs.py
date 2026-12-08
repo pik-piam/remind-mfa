@@ -70,9 +70,7 @@ def _(Path, madrat_output_folder, mo):
     except FileNotFoundError:
         madrat_output_dir = None
         candidates = []
-    newest_archive = next(
-        (str(path) for path in reversed(candidates) if path.suffix == ".tgz"), ""
-    )
+    newest_archive = next((str(path) for path in reversed(candidates) if path.suffix == ".tgz"), "")
     cli_args = mo.cli_args()
     old_input = mo.ui.text(
         value=str(cli_args.get("old") or newest_archive),
@@ -91,12 +89,16 @@ def _(Path, madrat_output_folder, mo):
             old_input,
             new_input,
             mo.hstack([rtol_input, atol_input], justify="start"),
-            mo.md(
-                f"Data sets in `{madrat_output_dir}`:\n\n"
-                + "\n".join(f"- `{path}`" for path in reversed(candidates))
-            )
-            if candidates
-            else mo.md("No `*_remind.tgz` found in the madrat output folder (MADRAT_OUTPUTFOLDER)."),
+            (
+                mo.md(
+                    f"Data sets in `{madrat_output_dir}`:\n\n"
+                    + "\n".join(f"- `{path}`" for path in reversed(candidates))
+                )
+                if candidates
+                else mo.md(
+                    "No `*_remind.tgz` found in the madrat output folder (MADRAT_OUTPUTFOLDER)."
+                )
+            ),
         ]
     )
     return atol_input, new_input, old_input, rtol_input
@@ -140,11 +142,7 @@ def _(mo, summary):
     _differing = summary[summary["status"] == "differs"]["file"].tolist()
     _requested = mo.cli_args().get("file")
     _default = next(
-        (
-            name
-            for name in (_requested, "f_fedemandInd.cs4r", *_differing)
-            if name in _common
-        ),
+        (name for name in (_requested, "f_fedemandInd.cs4r", *_differing) if name in _common),
         _common[0] if _common else None,
     )
     file_picker = mo.ui.dropdown(options=_common, value=_default, label="File", searchable=True)

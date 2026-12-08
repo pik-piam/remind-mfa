@@ -118,9 +118,7 @@ def parse_magpie_text(text: str, file_name: str = "") -> pd.DataFrame:
     return data
 
 
-def _index_column_names(
-    index: pd.DataFrame, header_lines: list[str], has_wide: bool
-) -> list[str]:
+def _index_column_names(index: pd.DataFrame, header_lines: list[str], has_wide: bool) -> list[str]:
     """Names of the index columns and of the spread dimension of a cs3r file, if any."""
     names = []
     position = 0

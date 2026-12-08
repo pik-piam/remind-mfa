@@ -72,4 +72,3 @@ def test_routes_sum_to_crude_steel_production_before_forming(
         CommonDataExporter._check_mrindustry_values(name, array)
     total = sum(array.values for array in mrindustry_arrays.values())
     np.testing.assert_allclose(total, ORE_BASED_PRODUCTION + SCRAP_BASED_PRODUCTION)
-
