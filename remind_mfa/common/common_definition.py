@@ -22,7 +22,7 @@ class RemindMFADefinition(fd.MFADefinition):
 
     trades: List[TradeDefinition] = []
     # flodym declares this as list[ParameterDefinition], so narrowing it is an unsound override
-    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[invalid-attribute-override]
+    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[incompatible-attribute-override]
     """List of definitions of parameters used in the model."""
 
     @classmethod
