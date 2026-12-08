@@ -6,179 +6,318 @@ app = marimo.App(width="medium")
 
 @app.cell
 def _():
-    import io
-    import os
-    import tarfile
     from pathlib import Path
 
     import marimo as mo
     import pandas as pd
     import plotly.express as px
-    from dotenv import load_dotenv
 
-    return Path, io, load_dotenv, mo, os, pd, px, tarfile
+    from remind_mfa.common.madrat_files import (
+        MadratFiles,
+        madrat_output_folder,
+        region_mapping,
+    )
+
+    return MadratFiles, Path, madrat_output_folder, mo, pd, px, region_mapping
 
 
 @app.cell
-def _(Path, load_dotenv, mo, os):
-    repo_root = Path.cwd().parent
-    if not (repo_root / "pyproject.toml").exists():
-        raise FileNotFoundError("Run this notebook from the repository root.")
+def _(mo):
+    mo.md("""
+    # Compare the mrindustry export of the MFAs with REMIND input data
 
-    load_dotenv()
-    madrat_output_dir = Path(os.environ["MADRAT_OUTPUTFOLDER"])
-    if not madrat_output_dir.is_absolute():
-        madrat_output_dir = repo_root / madrat_output_dir
+    Production in Gt/yr, aggregated to the regions of the REMIND input data. Steel layers:
 
-    if not madrat_output_dir.exists():
-        raise FileNotFoundError(
-            f"MADRAT_OUTPUTFOLDER {madrat_output_dir} does not exist. "
-            "Set the environment variable MADRAT_OUTPUTFOLDER."
-        )
+    - **MFA**: the mrindustry export of a steel run, mapped to the REMIND variables as mrindustry
+      does it: `ue_steel_primary = bof + eaf_dri`, `ue_steel_secondary = eaf_scrap`.
+    - **REMIND input (f_fedemandInd)**: the old mrindustry projections after the post-processing
+      of `calcFeDemandIndustry`.
+    - **mrindustry legacy (raw)**: the projections of mrindustry's `calcSteel_Projections` before
+      that post-processing, see `scripts/export_mrindustry_legacy_steel.R`.
+    - **worldsteel history**: production by process, with mrindustry's definitions
+      `primary = BOF + OHF + DRI` and `secondary = max(0, EAF - DRI)` per country, both scaled
+      to the total crude steel production as mrindustry does it.
 
-    remind_archives = sorted(madrat_output_dir.glob("*_remind.tgz"))
-    if not remind_archives:
-        raise FileNotFoundError(
-            f"No *_remind.tgz archives found in {madrat_output_dir}. Run `uv run scripts/fetch_from_hpc.py remind-archive --config default <hpc>` to copy the archive from the HPC."
-        )
+    Total is primary + secondary, i.e. crude steel before forming losses.
+    """)
+    return
 
+
+@app.cell
+def _(MadratFiles, Path, madrat_output_folder, mo):
+    repo_root = next(
+        path for path in (Path.cwd(), *Path.cwd().parents) if (path / "pyproject.toml").exists()
+    )
+    madrat_output_dir = madrat_output_folder(repo_root)
+
+    remind_inputs = sorted(
+        [*madrat_output_dir.glob("*_remind.tgz"), *madrat_output_dir.glob("*_remind")],
+        key=lambda path: path.stat().st_mtime,
+    )
+    mo.stop(
+        not remind_inputs,
+        mo.callout(
+            mo.md(
+                f"No `*_remind.tgz` archive found in `{madrat_output_dir}`. Run "
+                "`uv run scripts/fetch_from_hpc.py remind-archive --config default <hpc>` "
+                "to copy the archive from the HPC."
+            ),
+            kind="danger",
+        ),
+    )
     archive_picker = mo.ui.dropdown(
-        options={archive.name: archive for archive in remind_archives},
-        value=remind_archives[-1].name,
-        label="REMIND archive",
+        options={path.name: MadratFiles(path) for path in remind_inputs},
+        value=remind_inputs[-1].name,
+        label="REMIND input data",
     )
     archive_picker
-    return archive_picker, repo_root
+    return archive_picker, madrat_output_dir, repo_root
 
 
 @app.cell
-def _(Path, archive_picker, io, mo, pd, tarfile):
-    archive_path = Path(archive_picker.value)
-
-    def read_cs4r_from_archive(archive: Path, filename: str, columns: list[str]) -> pd.DataFrame:
-        with tarfile.open(archive, "r:gz") as tar:
-            filename = f"./{filename}" if not filename.startswith("./") else filename
-            try:
-                stream = tar.extractfile(filename)
-                if stream is None:
-                    raise ValueError(f"Could not read {filename} from {archive.name}.")
-            except KeyError:
-                raise ValueError(
-                    f"{filename} not found in {archive.name}. Other files: {tar.getnames()}"
-                )
-            text = io.TextIOWrapper(stream, encoding="utf-8")
-            return pd.read_csv(text, comment="*", header=None, names=columns)
-
-    remind_fedemand_industry = read_cs4r_from_archive(
-        archive_path,
-        "f_fedemandInd.cs4r",
-        ["Time", "Region", "Scenario", "Variable", "value"],
-    ).pivot_table(
-        index=["Time", "Region", "Scenario"],
-        columns="Variable",
-        values="value",
-        aggfunc="sum",
-    )
-    mo.ui.table(remind_fedemand_industry, label="f_fedemandInd.cs4r")
-    return archive_path, read_cs4r_from_archive, remind_fedemand_industry
-
-
-@app.cell
-def _(archive_path, mo, read_cs4r_from_archive):
-    remind_secondary_share = (
-        read_cs4r_from_archive(
-            archive_path,
+def _(archive_picker, region_mapping):
+    remind_files = archive_picker.value
+    remind_data = remind_files.read_many(
+        [
+            "f_fedemandInd.cs4r",
             "p37_steel_secondary_max_share.cs4r",
-            ["Time", "Region", "Scenario", "value"],
-        )
-        .rename(columns={"value": "steel_secondary_share"})
-        .pivot_table(
-            index=["Time", "Region", "Scenario"],
-            values="steel_secondary_share",
-            aggfunc="sum",
-        )
-    )
-    mo.ui.table(remind_secondary_share, label="p37_steel_secondary_max_share.cs4r")
-    return (remind_secondary_share,)
-
-
-@app.cell
-def _(archive_path, mo, read_cs4r_from_archive):
-    remind_clinker_ratio = (
-        read_cs4r_from_archive(
-            archive_path,
             "p37_clinker-to-cement-ratio.cs4r",
-            ["Time", "Region", "value"],
-        )
-        .rename(columns={"value": "cement_clinker_ratio"})
-        .pivot_table(
-            index=["Time", "Region"],
-            values="cement_clinker_ratio",
-            aggfunc="sum",
-        )
+        ]
     )
-    mo.ui.table(remind_clinker_ratio, label="p37_clinker-to-cement-ratio.cs4r")
-    return (remind_clinker_ratio,)
+    iso_to_remind = region_mapping(remind_files)
+    remind_regions = sorted(iso_to_remind.unique())
+    return iso_to_remind, remind_data, remind_regions
 
 
 @app.cell
-def _(pd, repo_root):
-    mfa_steel_dir = repo_root / "data/steel/output/export/mrindustry"
-    mfa_steel_production = pd.read_csv(mfa_steel_dir / "steel_production_total.csv")
-    mfa_steel_production_secondary = pd.read_csv(mfa_steel_dir / "steel_production_secondary.csv")
-    mfa_steel_scrap = pd.read_csv(mfa_steel_dir / "steel_scrap.csv")
+def _(iso_to_remind, mo, pd, remind_regions):
+    def to_remind_regions(data: pd.DataFrame, label: str) -> pd.DataFrame:
+        """Sum the values of countries into REMIND regions; keep data on REMIND regions.
 
-    mfa_steel = (
-        mfa_steel_scrap.groupby(["Time", "Region"], as_index=False)["steel_scrap"]
-        .sum()
-        .merge(mfa_steel_production, on=["Time", "Region"], how="outer")
-        .merge(mfa_steel_production_secondary, on=["Time", "Region"], how="outer")
-        .fillna(0)
+        Countries outside of the region mapping are dropped with a warning.
+        """
+        regions = set(data["Region"])
+        if regions <= set(remind_regions):
+            return data
+        mapping = iso_to_remind.to_dict()
+        # Belgium-Luxembourg, reported together in worldsteel
+        mapping["blx"] = mapping.get("BEL")
+        unmapped = sorted(region for region in regions if not mapping.get(region))
+        if unmapped:
+            print(f"{label}: dropped regions without REMIND region: {', '.join(unmapped)}")
+        mapped = data.assign(Region=data["Region"].map(mapping)).dropna(subset=["Region"])
+        keys = [column for column in data.columns if column != "value"]
+        return mapped.groupby(keys, as_index=False)["value"].sum()
+
+    def exported_runs(data_root, marker: str) -> dict:
+        """mrindustry export folders under data_out containing the marker file, newest first."""
+        folders = sorted(
+            (path.parent for path in data_root.glob(f"**/mrindustry/{marker}")),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+        return {str(folder.relative_to(data_root)): folder for folder in folders}
+
+    def missing_callout(text: str):
+        return mo.callout(mo.md(text), kind="warn")
+
+    return exported_runs, missing_callout, to_remind_regions
+
+
+@app.cell
+def _(exported_runs, mo, repo_root):
+    steel_runs = exported_runs(repo_root / "data_out", "steel_production_bof.csv")
+    cement_runs = exported_runs(repo_root / "data_out", "cement_production.csv")
+    steel_run_picker = mo.ui.dropdown(
+        options=steel_runs,
+        value=next(iter(steel_runs), None),
+        label="Steel MFA export",
     )
-    mfa_steel["steel_production_total"] = mfa_steel["steel_production_total"] / 1e9
-    mfa_steel["steel_production_secondary"] = mfa_steel["steel_production_secondary"] / 1e9
-    mfa_steel["steel_scrap"] = mfa_steel["steel_scrap"] / 1e9
+    cement_run_picker = mo.ui.dropdown(
+        options=cement_runs,
+        value=next(iter(cement_runs), None),
+        label="Cement MFA export",
+    )
+    mo.vstack([steel_run_picker, cement_run_picker])
+    return cement_run_picker, steel_run_picker
+
+
+@app.cell
+def _(pd, remind_data):
+    # Gt/yr
+    _fedemand = remind_data["f_fedemandInd.cs4r"].rename(
+        columns={"year": "Time", "region": "Region", "dim1": "Scenario", "dim2": "Variable"}
+    )
+    _steel = _fedemand[_fedemand["Variable"].isin(["ue_steel_primary", "ue_steel_secondary"])]
+    remind_steel = pd.concat(
+        [
+            _steel,
+            _steel.groupby(["Time", "Region", "Scenario"], as_index=False)["value"]
+            .sum()
+            .assign(Variable="ue_steel_total"),
+        ]
+    ).assign(Source="REMIND input (f_fedemandInd)")
+    remind_secondary_max_share = remind_data["p37_steel_secondary_max_share.cs4r"].rename(
+        columns={"year": "Time", "region": "Region", "dim1": "Scenario"}
+    )
+    return remind_secondary_max_share, remind_steel
+
+
+@app.cell
+def _(missing_callout, pd, steel_run_picker, to_remind_regions):
+    mfa_steel_dir = steel_run_picker.value
+    mfa_steel = None
+    mfa_steel_message = None
+    if mfa_steel_dir is None:
+        mfa_steel_message = missing_callout(
+            "No steel export for mrindustry found under `data_out`. Run "
+            "`uv run remind-mfa --config default --config ci --config mrindustry --model steel`."
+        )
+    else:
+        _routes = pd.concat(
+            pd.read_csv(mfa_steel_dir / f"{_route}.csv")
+            .rename(columns={_route: "value"})
+            .assign(Variable=_route)
+            for _route in (
+                "steel_production_bof",
+                "steel_production_eaf_scrap",
+                "steel_production_eaf_dri",
+            )
+        )
+        _routes["value"] = _routes["value"] / 1e9  # t/yr -> Gt/yr
+        _wide = to_remind_regions(_routes, "MFA steel production").pivot_table(
+            index=["Time", "Region"], columns="Variable", values="value", aggfunc="sum"
+        )
+        # The equations of mrindustry
+        _wide["ue_steel_primary"] = (
+            _wide["steel_production_bof"] + _wide["steel_production_eaf_dri"]
+        )
+        _wide["ue_steel_secondary"] = _wide["steel_production_eaf_scrap"]
+        _wide["ue_steel_total"] = _wide["ue_steel_primary"] + _wide["ue_steel_secondary"]
+
+        _scrap = (
+            pd.read_csv(mfa_steel_dir / "steel_scrap.csv")
+            .groupby(["Time", "Region"], as_index=False)["steel_scrap"]
+            .sum()
+            .rename(columns={"steel_scrap": "value"})
+            .assign(Variable="steel_scrap")
+        )
+        _scrap["value"] = _scrap["value"] / 1e9
+        mfa_steel = pd.concat(
+            [
+                _wide.reset_index().melt(
+                    id_vars=["Time", "Region"], var_name="Variable", value_name="value"
+                ),
+                to_remind_regions(_scrap, "MFA steel scrap"),
+            ]
+        ).assign(Source="MFA")
+    mfa_steel_message
     return (mfa_steel,)
 
 
 @app.cell
-def _(pd, repo_root):
-    mfa_cement_dir = repo_root / "data/cement/output/export/mrindustry"
-    mfa_cement_production = pd.read_csv(mfa_cement_dir / "cement_production.csv")
-    mfa_cement_clinker_ratio = pd.read_csv(mfa_cement_dir / "cement_clinker_ratio.csv")
-
-    mfa_cement = mfa_cement_production.merge(
-        mfa_cement_clinker_ratio, on=["Time", "Region"], how="outer"
-    )
-    mfa_cement["cement_production"] = mfa_cement["cement_production"] / 1e9
-    return (mfa_cement,)
-
-
-@app.cell
-def _(mfa_cement, mfa_steel, remind_fedemand_industry):
-    remind_regions = sorted(remind_fedemand_industry.reset_index()["Region"].unique())
-    missing_mfa_regions = {
-        "cement": set(remind_regions) - set(mfa_cement["Region"].unique()),
-        "steel": set(remind_regions) - set(mfa_steel["Region"].unique()),
-    }
-    missing_mfa_regions = {
-        material: regions for material, regions in missing_mfa_regions.items() if regions
-    }
-    if missing_mfa_regions:
-        raise ValueError(
-            "Regions in REMIND archive not found in MFA exports: "
-            f"{missing_mfa_regions}. Make sure that the MFAs use the same region "
-            "mapping as REMIND."
+def _(madrat_output_dir, missing_callout, pd, repo_root, to_remind_regions):
+    legacy_path = madrat_output_dir / "mrindustry_legacy_steel_projections.csv"
+    legacy_steel = None
+    legacy_message = None
+    if legacy_path.exists():
+        _legacy = pd.read_csv(legacy_path).rename(
+            columns={
+                "region": "Region",
+                "year": "Time",
+                "scenario": "Scenario",
+                "variable": "Variable",
+            }
         )
-    return (remind_regions,)
+        _legacy["value"] = _legacy["value"] / 1e9  # t/yr -> Gt/yr
+        _legacy = to_remind_regions(_legacy, "mrindustry legacy")
+        legacy_steel = pd.concat(
+            [
+                _legacy,
+                _legacy.groupby(["Time", "Region", "Scenario"], as_index=False)["value"]
+                .sum()
+                .assign(Variable="ue_steel_total"),
+            ]
+        ).assign(Source="mrindustry legacy (raw)")
+    else:
+        legacy_message = missing_callout(
+            f"`{legacy_path}` not found, the raw mrindustry projections are not shown. "
+            "Create it from an mrindustry checkout from before the steel projections were "
+            "removed:\n\n"
+            "```bash\n"
+            "git -C <mrindustry repo> archive 6822fcdd | tar -x -C <mrindustry-legacy>\n"
+            f"Rscript {repo_root / 'scripts/export_mrindustry_legacy_steel.R'} "
+            "<mrindustry-legacy>\n"
+            "```"
+        )
+    legacy_message
+    return (legacy_steel,)
 
 
 @app.cell
-def _(mo, remind_fedemand_industry, remind_regions):
-    remind_scenarios = sorted(set(remind_fedemand_industry.reset_index()["Scenario"].unique()))
+def _(madrat_output_dir, missing_callout, pd, repo_root, to_remind_regions):
+    worldsteel_path = madrat_output_dir / "mrindustry_worldsteel_production_by_process.csv"
+    worldsteel = None
+    worldsteel_message = None
+    if worldsteel_path.exists():
+        _raw = pd.read_csv(worldsteel_path).rename(
+            columns={"region": "Region", "year": "Time", "variable": "Variable"}
+        )
+        _raw["value"] = _raw["value"] / 1e9  # t/yr -> Gt/yr
+        _processes = ["BOF", "OHF", "EAF", "DRI"]
+        _wide = (
+            _raw.pivot_table(
+                index=["Time", "Region"], columns="Variable", values="value", aggfunc="sum"
+            )
+            .reindex(columns=[*_processes, "Total"])
+            .fillna(0)
+        )
+        # mrindustry's definitions, per country before the aggregation, scaled to the total
+        # crude steel production like mrindustry does
+        _primary = _wide["BOF"] + _wide["OHF"] + _wide["DRI"]
+        _secondary = (_wide["EAF"] - _wide["DRI"]).clip(lower=0)
+        _scaling = _wide["Total"] / (_primary + _secondary).where(lambda total: total != 0)
+        _wide["ue_steel_primary"] = _primary * _scaling
+        _wide["ue_steel_secondary"] = _secondary * _scaling
+        _wide["ue_steel_total"] = _wide["ue_steel_primary"] + _wide["ue_steel_secondary"]
+        _wide = _wide.drop(columns="Total").rename(
+            columns={_process: f"worldsteel_{_process}" for _process in _processes}
+        )
+        worldsteel = to_remind_regions(
+            _wide.reset_index().melt(
+                id_vars=["Time", "Region"], var_name="Variable", value_name="value"
+            ),
+            "worldsteel",
+        ).assign(Source="worldsteel history")
+    else:
+        worldsteel_message = missing_callout(
+            f"`{worldsteel_path}` not found, the worldsteel history is not shown. "
+            f"`{repo_root / 'scripts/export_mrindustry_legacy_steel.R'}` writes it next to "
+            "the legacy projections."
+        )
+    worldsteel_message
+    return (worldsteel,)
+
+
+@app.cell
+def _(legacy_steel, mfa_steel, pd, remind_steel, worldsteel):
+    # Gt/yr. Layers without scenario (MFA, history) hold for all scenarios.
+    steel_layers = pd.concat(
+        [
+            layer
+            for layer in (remind_steel, legacy_steel, mfa_steel, worldsteel)
+            if layer is not None
+        ]
+    )
+    return (steel_layers,)
+
+
+@app.cell
+def _(mo, remind_data, remind_regions):
+    _scenarios = sorted(remind_data["f_fedemandInd.cs4r"]["dim1"].unique())
     scenario_picker = mo.ui.dropdown(
-        options=remind_scenarios,
-        value="SSP2" if "SSP2" in remind_scenarios else remind_scenarios[0],
+        options=_scenarios,
+        value="SSP2" if "SSP2" in _scenarios else _scenarios[0],
         label="Scenario",
     )
     region_picker = mo.ui.dropdown(
@@ -186,197 +325,185 @@ def _(mo, remind_fedemand_industry, remind_regions):
         value=remind_regions[0],
         label="Region",
     )
-    mo.vstack([scenario_picker, region_picker])
+    mo.hstack([scenario_picker, region_picker], justify="start")
     return region_picker, scenario_picker
 
 
 @app.cell
-def _(region_picker, scenario_picker):
+def _(region_picker, scenario_picker, steel_layers):
     scenario = scenario_picker.value
     region = region_picker.value
-    return region, scenario
+    _layers = steel_layers[steel_layers["Region"] == region]
+    steel_selection = _layers[
+        _layers["Scenario"].isna() | (_layers["Scenario"] == scenario)
+    ].sort_values("Time")
+    return region, scenario, steel_selection
 
 
 @app.cell
-def _(
-    mfa_steel,
-    pd,
-    region,
-    remind_fedemand_industry,
-    remind_secondary_share,
-    scenario,
-):
-    region
-    scenario  # Explicit reference so that marimo knows that these variables are used in the query below and can trigger a re-run when they change.
-    remind_steel = pd.concat([remind_fedemand_industry, remind_secondary_share]).query(
-        "Scenario == @scenario and Region == @region"
-    )
-    remind_steel["ue_steel_total"] = (
-        remind_steel["ue_steel_primary"] + remind_steel["ue_steel_secondary"]
-    )
-    remind_steel["steel_secondary_share_calc"] = remind_steel["ue_steel_secondary"] / remind_steel[
-        "ue_steel_total"
-    ].where(remind_steel["ue_steel_total"] != 0)
+def _(px, region, scenario, steel_selection):
+    px.line(
+        steel_selection[
+            steel_selection["Variable"].isin(
+                ["ue_steel_total", "ue_steel_primary", "ue_steel_secondary"]
+            )
+        ],
+        x="Time",
+        y="value",
+        color="Source",
+        facet_row="Variable",
+        category_orders={
+            "Variable": ["ue_steel_total", "ue_steel_primary", "ue_steel_secondary"]
+        },
+        markers=True,
+        height=900,
+        labels={"value": "Gt/yr"},
+        title=f"Crude steel production for {scenario} ({region})",
+    ).update_yaxes(matches=None)
+    return
 
-    mfa_steel_region = mfa_steel.query("Region == @region").drop(columns="Region")
-    comparison_steel = (
-        remind_steel.merge(
-            mfa_steel_region,
-            on="Time",
-            how="outer",
-        ).sort_values("Time")
-    )[
+
+@app.cell
+def _(px, region, steel_selection):
+    px.line(
+        steel_selection[
+            steel_selection["Variable"].str.startswith(("steel_production_", "worldsteel_"))
+        ],
+        x="Time",
+        y="value",
+        color="Variable",
+        line_dash="Source",
+        markers=True,
+        labels={"value": "Gt/yr"},
+        title=f"Steel production by route, MFA export and worldsteel ({region})",
+    )
+    return
+
+
+@app.cell
+def _(pd, region, remind_secondary_max_share, scenario, steel_selection):
+    _wide = steel_selection.pivot_table(
+        index=["Time", "Source"], columns="Variable", values="value", aggfunc="sum"
+    )
+    _total = _wide["ue_steel_total"]
+    _shares = (
+        (_wide["ue_steel_secondary"] / _total.where(_total != 0))
+        .rename("value")
+        .reset_index()
+        .dropna()
+    )
+    _shares["Source"] = _shares["Source"] + ": secondary / total"
+    _max_share = remind_secondary_max_share[
+        (remind_secondary_max_share["Region"] == region)
+        & (remind_secondary_max_share["Scenario"] == scenario)
+    ][["Time", "value"]].assign(Source="REMIND input: p37_steel_secondary_max_share")
+    steel_secondary_shares = pd.concat([_shares, _max_share]).sort_values("Time")
+    return (steel_secondary_shares,)
+
+
+@app.cell
+def _(px, region, scenario, steel_secondary_shares):
+    px.line(
+        steel_secondary_shares,
+        x="Time",
+        y="value",
+        color="Source",
+        markers=True,
+        labels={"value": "share"},
+        title=f"Secondary steel share for {scenario} ({region})",
+    )
+    return
+
+
+@app.cell
+def _(px, region, steel_selection):
+    px.line(
+        steel_selection[steel_selection["Variable"] == "steel_scrap"],
+        x="Time",
+        y="value",
+        markers=True,
+        labels={"value": "Gt/yr"},
+        title=f"MFA steel scrap ({region})",
+    )
+    return
+
+
+@app.cell
+def _(cement_run_picker, missing_callout, pd, to_remind_regions):
+    mfa_cement_dir = cement_run_picker.value
+    mfa_cement = None
+    cement_message = None
+    if mfa_cement_dir is None:
+        cement_message = missing_callout(
+            "No cement export for mrindustry found under `data_out`. Run "
+            "`uv run remind-mfa --config default --config ci --config mrindustry --model cement`."
+        )
+    else:
+        _production = pd.read_csv(mfa_cement_dir / "cement_production.csv").rename(
+            columns={"cement_production": "value"}
+        )
+        _production["value"] = _production["value"] / 1e9  # t/yr -> Gt/yr
+        _clinker = _production.merge(
+            pd.read_csv(mfa_cement_dir / "cement_clinker_ratio.csv"), on=["Time", "Region"]
+        )
+        # Production-weighted clinker ratio of the REMIND regions
+        _clinker["value"] = _clinker["value"] * _clinker["cement_clinker_ratio"]
+        _clinker = to_remind_regions(
+            _clinker.drop(columns="cement_clinker_ratio"), "MFA clinker"
+        )
+        _production = to_remind_regions(_production, "MFA cement production")
+        _clinker = _clinker.merge(
+            _production, on=["Time", "Region"], suffixes=("", "_production")
+        )
+        _clinker["value"] = _clinker["value"] / _clinker.pop("value_production").where(
+            lambda production: production != 0
+        )
+        mfa_cement = pd.concat(
+            [
+                _production.assign(Variable="cement production (Gt/yr)"),
+                _clinker.assign(Variable="clinker ratio"),
+            ]
+        ).assign(Source="MFA")
+    cement_message
+    return (mfa_cement,)
+
+
+@app.cell
+def _(mfa_cement, pd, region, remind_data, scenario):
+    _fedemand = remind_data["f_fedemandInd.cs4r"]
+    _clinker = remind_data["p37_clinker-to-cement-ratio.cs4r"]
+    _remind_cement = pd.concat(
         [
-            "Time",
-            "ue_steel_total",
-            "ue_steel_secondary",
-            "steel_secondary_share_calc",
-            "steel_secondary_share",
-            "steel_scrap",
-            "steel_production_total",
-            "steel_production_secondary",
+            _fedemand[(_fedemand["dim1"] == scenario) & (_fedemand["dim2"] == "ue_cement")]
+            .drop(columns=["dim1", "dim2"])
+            .assign(Variable="cement production (Gt/yr)"),
+            _clinker.assign(Variable="clinker ratio"),
         ]
-    ].rename(
-        columns={
-            "ue_steel_total": "remind_steel_production_total",
-            "ue_steel_secondary": "remind_steel_production_secondary",
-            "steel_secondary_share_calc": "remind_secondary_share_calc",
-            "steel_secondary_share": "remind_secondary_share",
-            "steel_scrap": "mfa_steel_scrap",
-            "steel_production_total": "mfa_steel_production_total",
-            "steel_production_secondary": "mfa_steel_production_secondary",
-        }
+    ).rename(columns={"year": "Time", "region": "Region"})
+    cement_selection = pd.concat(
+        [
+            _remind_cement.assign(Source="REMIND input"),
+            *([mfa_cement] if mfa_cement is not None else []),
+        ]
     )
-    comparison_steel
-    return (comparison_steel,)
-
-
-@app.cell
-def _(comparison_steel, px, region, scenario):
-    # TODO: plotly doesn't want to add lines for the remind steel production before 2100 (probably because of different year resolution)
-    px.line(
-        comparison_steel,
-        x="Time",
-        y=[
-            "mfa_steel_production_total",
-            "remind_steel_production_total",
-        ],
-        title=f"Steel production for {scenario} ({region})",
-        markers=True,
-    )
-    return
-
-
-@app.cell
-def _(comparison_steel, px, region, scenario):
-    px.line(
-        comparison_steel,
-        x="Time",
-        y=[
-            "mfa_steel_production_secondary",
-            "remind_steel_production_secondary",
-        ],
-        title=f"Secondary steel production for {scenario} ({region})",
-        markers=True,
-    )
-    return
-
-
-@app.cell
-def _(comparison_steel, px, region, scenario):
-    px.line(
-        comparison_steel,
-        x="Time",
-        y=[
-            "remind_secondary_share",
-            "remind_secondary_share_calc",
-        ],
-        title=f"Steel secondary share for {scenario} ({region})",
-        markers=True,
-    )
-    return
-
-
-@app.cell
-def _(comparison_steel, px, region, scenario):
-    px.line(
-        comparison_steel,
-        x="Time",
-        y=[
-            "mfa_steel_scrap",
-        ],
-        title=f"Steel scrap for {scenario} ({region})",
-        markers=True,
-    )
-    return
-
-
-@app.cell
-def _(
-    mfa_cement,
-    region,
-    remind_clinker_ratio,
-    remind_fedemand_industry,
-    scenario,
-):
-    region
-    scenario  # Explicit reference so that marimo knows that these variables are used in the query below and can trigger a re-run when they change.
-    remind_cement = (
-        remind_fedemand_industry.reset_index()
-        .query("Scenario == @scenario and Region == @region")[["Time", "ue_cement"]]
-        .merge(
-            remind_clinker_ratio.reset_index()
-            .query("Region == @region")[["Time", "cement_clinker_ratio"]]
-            .rename(columns={"cement_clinker_ratio": "remind_cement_clinker_ratio"}),
-            on="Time",
-            how="outer",
-        )
-        .rename(columns={"ue_cement": "remind_cement_production"})
-    )
-    mfa_cement_region = (
-        mfa_cement.query("Region == @region")
-        .drop(columns="Region")
-        .rename(
-            columns={
-                "cement_production": "mfa_cement_production",
-                "cement_clinker_ratio": "mfa_cement_clinker_ratio",
-            }
-        )
-    )
-    cement_comparison = remind_cement.merge(mfa_cement_region, on="Time", how="outer").sort_values(
+    cement_selection = cement_selection[cement_selection["Region"] == region].sort_values(
         "Time"
     )
-    cement_comparison
-    return (cement_comparison,)
+    return (cement_selection,)
 
 
 @app.cell
-def _(cement_comparison, px, region, scenario):
+def _(cement_selection, px, region, scenario):
     px.line(
-        cement_comparison,
+        cement_selection,
         x="Time",
-        y=[
-            "mfa_cement_production",
-            "remind_cement_production",
-        ],
-        title=f"Cement production for {scenario} ({region})",
+        y="value",
+        color="Source",
+        facet_row="Variable",
         markers=True,
-    )
-    return
-
-
-@app.cell
-def _(cement_comparison, px, region, scenario):
-    px.line(
-        cement_comparison,
-        x="Time",
-        y=[
-            "mfa_cement_clinker_ratio",
-            "remind_cement_clinker_ratio",
-        ],
-        title=f"Cement clinker ratio for {scenario} ({region})",
-        markers=True,
-    )
+        height=600,
+        title=f"Cement production and clinker ratio for {scenario} ({region})",
+    ).update_yaxes(matches=None)
     return
 
 
