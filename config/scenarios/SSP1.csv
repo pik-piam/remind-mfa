@@ -11,4 +11,5 @@ clinker_ratio,cement,0.6,"{year: 2060, type: target}",,Source: Chatham/IEA
 cement_ratio,cement,0.95,,,Cement content of new concrete and mortar reduced by 5% by 2100
 reuse_share,cement,0.1,,"{Construction Material: Concrete}",
 concrete_building_mi,cement,0.9,,,
-unoccupied_floorspace_share,cement,0.05,"{year: 2100, type: target}","{Common End Use: Residential}",
+min_timber_share,cement,0.1,,,Timber structures reach at least 10% of floor area
+unoccupied_floorspace_share,cement,0.05,"{year: 2100, type: target}",,
