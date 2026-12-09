@@ -147,6 +147,20 @@ class TradeExtrapolator(RemindMFABaseModel):
         """The actual trade calculations"""
 
         self.id_hist = {"t": self.historical_first.dims["h"]}
+        add_assumption_doc(
+            type="model assumption",
+            name="Extrapolation of trade",
+            description=(
+                "Future imports scale with domestic demand and exports with domestic supply, at "
+                "the regional trade share averaged over the last five historical years (linearly "
+                "decreasing weights). With growing demand or supply, the share converges to the "
+                "global share, which it reaches at fifty times the historical value. In "
+                "demand-driven trade, exports do not fall below their historical average; in "
+                "supply-driven trade, imports do not. Re-export trade scales with global demand "
+                "or supply. Global "
+                "imports and exports are balanced to their harmonic mean."
+            ),
+        )
         self.remove_stopover()
         self.scale_first()
         stopover_trade = self.add_stopover()

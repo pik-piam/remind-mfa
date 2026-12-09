@@ -4,7 +4,7 @@ import numpy as np
 import flodym as fd
 from typing import ClassVar, Literal, Optional
 
-from remind_mfa.common.trade import TradeSet, Trade
+from remind_mfa.common.trade import BALANCE_TARGET_DESCRIPTIONS, BalanceTarget, TradeSet, Trade
 from remind_mfa.common.common_config import CommonCfg
 from remind_mfa.common.helpers import clip_negative_arr
 from remind_mfa.common.data_blending import critically_damped_blend
@@ -100,10 +100,51 @@ class CommonMFASystem(fd.MFASystem):
                 "The in-use stock inflow resulting from the stock-driven model is blended smoothly "
                 "from historical trends to the future values with a critically damped blend. "
                 "The in-use stock is then recomputed from the blended inflow. "
-                "The approaching time is set by the scenario parameter flow_approaching_time."
+                "The approaching time is set by the scenario parameter flow_approaching_time. "
+                "Negative inflows are set to zero."
             ),
         )
         return clip_negative_arr(blended_inflow)
+
+    def compute_reuse(self, eol_outflow: fd.FlodymArray, inflow: fd.FlodymArray) -> fd.FlodymArray:
+        """Reused part of the end-of-life outflow of the in-use stock, capped by the stock inflow.
+
+        Args:
+            eol_outflow (fd.FlodymArray): Outflow of the in-use stock to end-of-life management.
+            inflow (fd.FlodymArray): Inflow of the in-use stock.
+
+        Returns:
+            fd.FlodymArray: Reuse flow.
+        """
+        add_assumption_doc(
+            type="model assumption",
+            name="Reuse capped at in-use stock inflow",
+            description=(
+                "The share 'reuse_share' of the end-of-life outflow is reused, but at most the "
+                "inflow to the in-use stock, so that reuse cannot replace more than all new "
+                "products."
+            ),
+        )
+        return (eol_outflow * self.parameters["reuse_share"]).minimum(inflow)
+
+    def balance_historical_trade(self, to: BalanceTarget, rationale: str | None = None):
+        """Balance the historical trade data globally and document the choice.
+
+        Args:
+            to (BalanceTarget): Global reference to balance to, passed to `TradeSet.balance`.
+            rationale (str, optional): Reason for the choice, appended to the assumption
+                description. Defaults to None.
+        """
+        description = (
+            "Historical imports and exports are scaled proportionally to "
+            f"{BALANCE_TARGET_DESCRIPTIONS[to]}, so that they are equal globally."
+        )
+        if rationale is not None:
+            description += f" {rationale}"
+        add_assumption_doc(
+            type="model assumption", name="Balancing of historical trade", description=description
+        )
+        self.trade_set.balance(to=to)
 
     def compute_hibernation(self, outflow: fd.FlodymArray) -> fd.FlodymArray:
         """Compute the hibernating share of the in-use outflow and the hibernating stock.
@@ -171,6 +212,17 @@ class CommonMFASystem(fd.MFASystem):
         """Cap a trade's positive net flow in ``direction`` at ``limit`` and re-balance globally
         (see :meth:`Trade.cap_net`). If ``warn`` is set, warns where the cap was binding.
         """
+        if warn:
+            add_assumption_doc(
+                type="model assumption",
+                name="Historical net trade capped at domestic supply or demand",
+                description=(
+                    "Where historical net exports exceed the domestic supply, or net imports the "
+                    "domestic demand, they are reduced to it, so that no flow becomes negative. "
+                    "Global imports and exports are then re-balanced to the smaller of both by "
+                    "scaling the flows that were not reduced."
+                ),
+            )
         tolerance = 10 * self._absolute_float_precision
         excess, net_flow_total = trade.cap_net(limit, direction=direction, tolerance=tolerance)
         if warn and (excess.values > tolerance).any():

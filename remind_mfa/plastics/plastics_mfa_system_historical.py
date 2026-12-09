@@ -14,7 +14,7 @@ class PlasticsMFASystemHistorical(CommonMFASystem):
         Perform all computations for the MFA system.
         """
         self.fill_trade()
-        self.trade_set.balance(to="maximum")
+        self.balance_historical_trade(to="maximum")
         self.compute_flows()
         self.compute_historical_stock()
         self.check_mass_balance(raise_error=True)
