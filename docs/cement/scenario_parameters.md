@@ -24,9 +24,9 @@
 
 ### Cement (bottom-up module)
 
-- **`unoccupied_residential_stock_share`**\
-  *Type: extrapolation (linear); Dimensions: r*\
-  Share of residential stock that is not permanently occupied (vacant dwellings and second homes).
+- **`unoccupied_floorspace_share`**\
+  *Type: extrapolation (poly_mix); Dimensions: r, c*\
+  Share of the total floorspace stock that is unoccupied (residential: vacant dwellings and second homes). floorspace_pc covers occupied floorspace only; total stock = occupied / (1 - share).
 - **`residential_type_split`**\
   *Type: extrapolation (poly_mix); Dimensions: r, d*\
   Split of residential floor area into single-family and multi-family homes.
