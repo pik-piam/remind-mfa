@@ -59,6 +59,8 @@ class ModelSwitches(RemindMFABaseModel):
 
     scenario: str
     """Name of the scenario to use."""
+    scenario_parameter_switches: dict[str, bool] = {}
+    """Switches single parameters of the selected scenario on or off. A parameter switched off (false) has the same values as in a run of the direct parent scenario. Parameters not listed are applied."""
     stock_extrapolation_class_name: str
     """Class name of the extrapolation subclass to use for stock extrapolation."""
     lifetime_model_name: str

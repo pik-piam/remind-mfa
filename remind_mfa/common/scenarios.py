@@ -154,10 +154,15 @@ class ScenarioReader(RemindMFABaseModel):
     inactive_parameters: set[str] = set()
     """Names of scenario parameters of inactive model modules. Scenario rows setting them are
     skipped, while rows setting parameters that are not defined at all still raise an error."""
+    parameter_switches: dict[str, bool] = {}
+    """Scenario parameters switched on (true) or off (false) in the selected scenario. Its rows
+    setting a parameter switched off are skipped, so the parameter has the same values as in a
+    run of the direct parent scenario."""
     _scenarios: List["Scenario"] = []
     _parameters: dict = {}
 
     def get_parameters(self) -> dict:
+        self._check_parameter_switches()
         self.read_all()
         self.init_parameters()
         for scenario in self._scenarios:
@@ -182,16 +187,58 @@ class ScenarioReader(RemindMFABaseModel):
                 self._parameters[name] = None
 
     def read_all(self):
+        """Read the selected scenario and all its parents into `self._scenarios`.
+        Ignores unused parameters and uses the parent scenario's values for parameters switched off.
+        """
         name = self.name
         while True:
             scenario = self.read_single(name)
             scenario.filter_data_by_model(self.model)
-            scenario.drop_parameters(self.inactive_parameters)
+            inactive = scenario.drop_parameters(self.inactive_parameters)
+            if inactive:
+                logging.debug(
+                    f"Scenario '{name}': skipping inactive scenario parameters {inactive}."
+                )
+            if name == self.name:  # True in first iteration
+                self._switch_off_parameters(scenario)
             scenario.data = self._resolve_regions(scenario)
             self._scenarios.insert(0, scenario)
             if scenario.parent is None:
                 break
             name = scenario.parent
+
+    def _switch_off_parameters(self, scenario: "Scenario"):
+        """Skip the rows of the selected scenario that set a parameter switched off.
+
+        Args:
+            scenario: The selected scenario.
+        """
+        switched_off = scenario.drop_parameters(self._switched_off_parameters)
+        if not switched_off:
+            return
+        if scenario.parent is None:
+            source = "No scenario sets them."
+        else:
+            source = (
+                f"They have the same values as in a run of the parent scenario '{scenario.parent}'."
+            )
+        logging.info(
+            f"Scenario '{scenario.name}': switched off scenario parameters {switched_off}. {source}"
+        )
+
+    @property
+    def _switched_off_parameters(self) -> set[str]:
+        return {name for name, is_on in self.parameter_switches.items() if not is_on}
+
+    def _check_parameter_switches(self):
+        """Raise an error if a parameter switch does not refer to a scenario parameter."""
+        known = {definition.name for definition in self.parameter_definitions}
+        unknown = sorted(set(self.parameter_switches) - known - self.inactive_parameters)
+        if unknown:
+            raise ValueError(
+                f"Unknown scenario parameters {unknown} in "
+                "model_switches.scenario_parameter_switches."
+            )
 
     @cached_property
     def _region_aggregations(self) -> Optional[RegionAggregations]:
@@ -352,14 +399,15 @@ class Scenario(RemindMFABaseModel):
     def filter_data_by_model(self, model_name: ModelNames):
         self.data = [p for p in self.data if model_name in p.models]
 
-    def drop_parameters(self, names: set[str]):
-        """Remove the data points setting any of the given parameters."""
+    def drop_parameters(self, names: set[str]) -> list[str]:
+        """Remove the data points setting any of the given parameters.
+
+        Returns:
+            The sorted names of the parameters whose data points were removed.
+        """
         dropped = sorted({p.parameter for p in self.data if p.parameter in names})
-        if dropped:
-            logging.debug(
-                f"Scenario '{self.name}': skipping inactive scenario parameters {dropped}."
-            )
         self.data = [p for p in self.data if p.parameter not in names]
+        return dropped
 
     def apply(self, parameters: dict):
         for data_point in self.data:
