@@ -50,9 +50,6 @@ def madrat_output_folder(repo_root: Path) -> Path:
 
     Args:
         repo_root: Root of the repository, against which a relative folder is resolved.
-
-    Raises:
-        FileNotFoundError: If the variable is not set or the folder does not exist.
     """
     load_dotenv(repo_root / ".env")
     folder = os.environ.get("MADRAT_OUTPUTFOLDER")
