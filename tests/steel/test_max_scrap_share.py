@@ -131,6 +131,18 @@ def test_check_passes_where_the_future_system_has_the_historical_scrap_flows(
     system.check_historical_scrap_flows(historical_system)
 
 
+def test_flows_agree_up_to_round_off_relative_to_the_largest_flow():
+    # A region without steel production, where the future system computes its scrap through
+    # other flows: at real data scale (1e9 t), round-off exceeds the default tolerance of 1e-8.
+    past = np.array([1e9, 0.0])
+    assert SteelMFASystem._allclose_to_scale(np.array([1e9, 1e-5]), past)
+
+
+def test_flows_differ_beyond_round_off_relative_to_the_largest_flow():
+    past = np.array([1e9, 0.0])
+    assert not SteelMFASystem._allclose_to_scale(np.array([1e9, 1e-2]), past)
+
+
 @pytest.mark.parametrize(
     "available_scrap, max_scrap_share, differing",
     [
