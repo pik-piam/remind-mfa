@@ -35,9 +35,28 @@ class SteelDataExporter(CommonDataExporter):
         return mfa.flows["forming => steel_market"].sum_to(("t", "r"))
 
     @staticmethod
-    def _secondary_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Secondary steel output. For the moment, this is steel produced from scrap in the EAF."""
+    def _bof_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel from basic oxygen furnaces, before forming losses.
+
+        For the moment, this is all steel of the ore-based production route.
+        """
+        return mfa.flows["steel_production_ore_based => forming"].sum_to(("t", "r"))
+
+    @staticmethod
+    def _eaf_scrap_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel from scrap in electric arc furnaces, before forming losses.
+
+        For the moment, this is all steel of the scrap-based production route.
+        """
         return mfa.flows["steel_production_scrap_based => forming"].sum_to(("t", "r"))
+
+    @staticmethod
+    def _eaf_dri_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel from direct reduced iron in electric arc furnaces, before forming losses.
+
+        For the moment, zero.
+        """
+        return fd.FlodymArray(dims=mfa.dims["t", "r"])
 
     @staticmethod
     def _eol_scrap_potential(mfa: fd.MFASystem) -> fd.FlodymArray:
@@ -67,15 +86,21 @@ class SteelDataExporter(CommonDataExporter):
         return mfa.parameters["max_scrap_share"].cast_to(mfa.dims["t", "r"])
 
     def get_mrindustry_variables(self) -> list[RemindInputVariable]:
+        """Variables for mrindustry."""
         return [
             RemindInputVariable(
-                name="steel_production_total",
-                calculation_function=SteelDataExporter._total_steel_production,
+                name="steel_production_bof",
+                calculation_function=SteelDataExporter._bof_steel_production,
                 unit="t/yr",
             ),
             RemindInputVariable(
-                name="steel_production_secondary",
-                calculation_function=SteelDataExporter._secondary_steel_production,
+                name="steel_production_eaf_scrap",
+                calculation_function=SteelDataExporter._eaf_scrap_steel_production,
+                unit="t/yr",
+            ),
+            RemindInputVariable(
+                name="steel_production_eaf_dri",
+                calculation_function=SteelDataExporter._eaf_dri_steel_production,
                 unit="t/yr",
             ),
             RemindInputVariable(
