@@ -23,9 +23,7 @@ def _():
     from remind_mfa.common import run_comparison as rc
 
     # Marimo by default has a limited output size, increase it to handle the larger outputs that occur in the comparison cell (especially for plastics)
-    mo_context.get_context().marimo_config[
-        "runtime"  # ty: ignore[invalid-typed-dict-key] -- ty has issues resolving the type of marimo_config correctly
-    ]["output_max_bytes"] = 60_000_000
+    mo_context.get_context().marimo_config.runtime.output_max_bytes = 60_000_000
     return Path, mo, rc
 
 
