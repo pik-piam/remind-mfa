@@ -496,7 +496,9 @@ class CommonDataExporter(RemindMFABaseModel):
 
         Otherwise, the csv export would name the column "Historical Time" instead of "Time".
         """
-        historical_time = fd.Dimension(name=time.name, letter=time.letter, items=array.dims["h"].items)
+        historical_time = fd.Dimension(
+            name=time.name, letter=time.letter, items=array.dims["h"].items
+        )
         return fd.FlodymArray(
             dims=array.dims.replace("h", historical_time), values=array.values, name=array.name
         )
