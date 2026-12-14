@@ -28,7 +28,7 @@ daccu_production_rate,plastics,0.01,"{year: 2100, type: target}",,
 
 # --- Cement (top-down) ---
 saturation_level,cement,180,,,Corresponds to about 24 t cement at historical cement ratios
-n_trend_years,cement,2,,"{Region: CHA}",
+n_trend_years,cement,5,,"{Region: CHA}",
 cement_ratio,cement,1.0,"{year: 2100, type: factor}",,Cement content of new concrete and mortar is scaled by factor
 flow_approaching_time,cement,30,,"{Region: CHA}",
 
