@@ -126,7 +126,7 @@ def _(iso_to_remind, mo, pd, remind_regions):
 
 @app.cell
 def _(exported_runs, mo, repo_root):
-    steel_runs = exported_runs(repo_root / "data_out", "steel_production_bof.csv")
+    steel_runs = exported_runs(repo_root / "data_out", "steel_production_total.csv")
     cement_runs = exported_runs(repo_root / "data_out", "cement_production.csv")
     steel_run_picker = mo.ui.dropdown(
         options=steel_runs,
@@ -174,26 +174,28 @@ def _(missing_callout, pd, steel_run_picker, to_remind_regions):
             "`uv run remind-mfa --config default --config ci --config mrindustry --model steel`."
         )
     else:
-        _routes = pd.concat(
-            pd.read_csv(mfa_steel_dir / f"{_route}.csv")
-            .rename(columns={_route: "value"})
-            .assign(Variable=_route)
-            for _route in (
+        _production = pd.concat(
+            pd.read_csv(mfa_steel_dir / f"{_variable}.csv")
+            .rename(columns={_variable: "value"})
+            .assign(Variable=_variable)
+            for _variable in (
+                "steel_production_total",
+                "steel_production_secondary",
                 "steel_production_bof",
                 "steel_production_eaf_scrap",
                 "steel_production_eaf_dri",
             )
         )
-        _routes["value"] = _routes["value"] / 1e9  # t/yr -> Gt/yr
-        _wide = to_remind_regions(_routes, "MFA steel production").pivot_table(
+        _production["value"] = _production["value"] / 1e9  # t/yr -> Gt/yr
+        _wide = to_remind_regions(_production, "MFA steel production").pivot_table(
             index=["Time", "Region"], columns="Variable", values="value", aggfunc="sum"
         )
         # The equations of mrindustry
+        _wide["ue_steel_secondary"] = _wide["steel_production_secondary"]
         _wide["ue_steel_primary"] = (
-            _wide["steel_production_bof"] + _wide["steel_production_eaf_dri"]
+            _wide["steel_production_total"] - _wide["steel_production_secondary"]
         )
-        _wide["ue_steel_secondary"] = _wide["steel_production_eaf_scrap"]
-        _wide["ue_steel_total"] = _wide["ue_steel_primary"] + _wide["ue_steel_secondary"]
+        _wide["ue_steel_total"] = _wide["steel_production_total"]
 
         _scrap = (
             pd.read_csv(mfa_steel_dir / "steel_scrap.csv")
@@ -205,9 +207,9 @@ def _(missing_callout, pd, steel_run_picker, to_remind_regions):
         _scrap["value"] = _scrap["value"] / 1e9
         mfa_steel = pd.concat(
             [
-                _wide.reset_index().melt(
-                    id_vars=["Time", "Region"], var_name="Variable", value_name="value"
-                ),
+                _wide.reset_index()
+                .melt(id_vars=["Time", "Region"], var_name="Variable", value_name="value")
+                .dropna(subset="value"),
                 to_remind_regions(_scrap, "MFA steel scrap"),
             ]
         ).assign(Source="MFA")
