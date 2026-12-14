@@ -36,11 +36,12 @@ class SteelDataExporter(CommonDataExporter):
 
     @staticmethod
     def _crude_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Total crude steel production, before forming losses."""
-        return (
-            mfa.flows["steel_production_ore_based => forming"]
-            + mfa.flows["steel_production_scrap_based => forming"]
-        ).sum_to(("t", "r"))
+        """Total crude steel production, before forming losses: all flows into forming."""
+        return sum(
+            flow.sum_to(("t", "r"))
+            for flow in mfa.flows.values()
+            if flow.to_process.name == "forming"
+        )
 
     @staticmethod
     def _secondary_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
