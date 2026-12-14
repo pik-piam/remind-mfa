@@ -35,8 +35,8 @@ class SteelDataExporter(CommonDataExporter):
         return mfa.flows["forming => steel_market"].sum_to(("t", "r"))
 
     @staticmethod
-    def _crude_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Total crude steel production, before forming losses: all flows into forming."""
+    def _total_crude_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Total crude steel production, before forming losses."""
         return sum(
             flow.sum_to(("t", "r"))
             for flow in mfa.flows.values()
@@ -106,7 +106,7 @@ class SteelDataExporter(CommonDataExporter):
         return [
             RemindInputVariable(
                 name="steel_production_total",
-                calculation_function=SteelDataExporter._crude_steel_production,
+                calculation_function=SteelDataExporter._total_crude_steel_production,
                 unit="t/yr",
             ),
             RemindInputVariable(
