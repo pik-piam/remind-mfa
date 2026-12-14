@@ -22,7 +22,7 @@ class RemindMFADefinition(fd.MFADefinition):
 
     trades: List[TradeDefinition] = []
     # flodym declares this as list[ParameterDefinition], so narrowing it is an unsound override
-    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[invalid-attribute-override]
+    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[incompatible-attribute-override]
     """List of definitions of parameters used in the model."""
 
     @classmethod
@@ -115,7 +115,7 @@ scenario_parameters = [
     ),
     PlainDataPointDefinition(
         name="saturation_level",
-        description="Saturation level for material use per capita (unit depends on the material, e.g. t/capita)",
+        description="Saturation level of the in-use stock per capita (t/capita)",
     ),
     RemindMFAParameterDefinition(
         name="n_trend_years",
@@ -137,14 +137,14 @@ scenario_parameters = [
         name="stock_factor",
         dim_letters=("r",),
         create_new=True,
-        description="Scaling factor on the extrapolated in-use stock per capita, per region.",
+        description="Scaling factor on the extrapolated in-use stock per capita.",
     ),
     ExtrapolationDefinition(
         name="trade_factor",
         dim_letters=("r",),
         create_new=True,
         blending_function="poly_mix",
-        description=("Scaling factor on future trade, per region."),
+        description=("Scaling factor on future imports and exports."),
     ),
     ExtrapolationDefinition(
         name="lifetime_factor_nature",
