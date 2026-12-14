@@ -56,9 +56,12 @@ class RemindInputVariable(RemindMFABaseModel):
     name: str
     """Name to use in the REMIND input layer."""
     calculation_function: Callable[[CommonMFASystem], fd.FlodymArray]
-    """Given the future MFA system, returns the array to report, reduced to (t, r) or (t, r, <per-dim>)."""
+    """Given the future MFA system, returns the array to report, reduced to (t, r) or (t, r, <per-dim>).
+    Given the historical MFA system if ``historical`` is set, then reduced to (h, r) or (h, r, <per-dim>)."""
     unit: Optional[str] = None
     """Base unit of the calculated data, e.g. "t/yr" or "t"."""
+    historical: bool = False
+    """Whether to compute the variable from the historical MFA system."""
 
 
 class CommonDataExporter(RemindMFABaseModel):
@@ -476,10 +479,27 @@ class CommonDataExporter(RemindMFABaseModel):
         export_dir.mkdir(parents=True, exist_ok=True)
 
         for variable in self.get_mrindustry_variables():
-            array = variable.calculation_function(self._model.future_mfa)
+            if variable.historical:
+                array = self._historical_as_time(
+                    variable.calculation_function(self._model.historical_mfa),
+                    self._model.future_mfa.dims["t"],
+                )
+            else:
+                array = variable.calculation_function(self._model.future_mfa)
             self._check_mrindustry_values(variable.name, array)
             df = array.to_df().rename(columns={"value": variable.name})
             df.to_csv(self.export_path("mrindustry", f"{variable.name}.csv"))
+
+    @staticmethod
+    def _historical_as_time(array: fd.FlodymArray, time: fd.Dimension) -> fd.FlodymArray:
+        """Replace the historical time dimension of an array by one named like the time dimension.
+
+        Otherwise, the csv export would name the column "Historical Time" instead of "Time".
+        """
+        historical_time = fd.Dimension(name=time.name, letter=time.letter, items=array.dims["h"].items)
+        return fd.FlodymArray(
+            dims=array.dims.replace("h", historical_time), values=array.values, name=array.name
+        )
 
     @staticmethod
     def _check_mrindustry_values(name: str, array: fd.FlodymArray, n_items_shown: int = 5):
