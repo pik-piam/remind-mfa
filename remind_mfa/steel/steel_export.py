@@ -35,28 +35,44 @@ class SteelDataExporter(CommonDataExporter):
         return mfa.flows["forming => steel_market"].sum_to(("t", "r"))
 
     @staticmethod
-    def _bof_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Crude steel from basic oxygen furnaces, before forming losses.
-
-        For the moment, this is all steel of the ore-based production route.
-        """
-        return mfa.flows["steel_production_ore_based => forming"].sum_to(("t", "r"))
+    def _total_crude_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Total crude steel production, before forming losses."""
+        return sum(
+            flow.sum_to(("t", "r"))
+            for flow in mfa.flows.values()
+            if flow.to_process.name == "forming"
+        )
 
     @staticmethod
-    def _eaf_scrap_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Crude steel from scrap in electric arc furnaces, before forming losses.
-
-        For the moment, this is all steel of the scrap-based production route.
-        """
+    def _secondary_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel production from scrap, before forming losses."""
         return mfa.flows["steel_production_scrap_based => forming"].sum_to(("t", "r"))
 
     @staticmethod
+    def _bof_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel from basic oxygen furnaces (in historical years), before forming losses.
+
+        For the moment, this is all steel of the ore-based production route.
+        """
+        return mfa.flows["steel_production_ore_based => forming"].sum_to(("h", "r"))
+
+    @staticmethod
+    def _eaf_scrap_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Crude steel from scrap in electric arc furnaces (in historical years), before forming
+        losses.
+
+        For the moment, this is all steel of the scrap-based production route.
+        """
+        return mfa.flows["steel_production_scrap_based => forming"].sum_to(("h", "r"))
+
+    @staticmethod
     def _eaf_dri_steel_production(mfa: fd.MFASystem) -> fd.FlodymArray:
-        """Crude steel from direct reduced iron in electric arc furnaces, before forming losses.
+        """Crude steel from direct reduced iron in electric arc furnaces (in historical years),
+        before forming losses.
 
         For the moment, zero.
         """
-        return fd.FlodymArray(dims=mfa.dims["t", "r"])
+        return fd.FlodymArray(dims=mfa.dims["h", "r"])
 
     @staticmethod
     def _eol_scrap_potential(mfa: fd.MFASystem) -> fd.FlodymArray:
@@ -89,19 +105,32 @@ class SteelDataExporter(CommonDataExporter):
         """Variables for mrindustry."""
         return [
             RemindInputVariable(
+                name="steel_production_total",
+                calculation_function=SteelDataExporter._total_crude_steel_production,
+                unit="t/yr",
+            ),
+            RemindInputVariable(
+                name="steel_production_secondary",
+                calculation_function=SteelDataExporter._secondary_steel_production,
+                unit="t/yr",
+            ),
+            RemindInputVariable(
                 name="steel_production_bof",
                 calculation_function=SteelDataExporter._bof_steel_production,
                 unit="t/yr",
+                historical=True,
             ),
             RemindInputVariable(
                 name="steel_production_eaf_scrap",
                 calculation_function=SteelDataExporter._eaf_scrap_steel_production,
                 unit="t/yr",
+                historical=True,
             ),
             RemindInputVariable(
                 name="steel_production_eaf_dri",
                 calculation_function=SteelDataExporter._eaf_dri_steel_production,
                 unit="t/yr",
+                historical=True,
             ),
             RemindInputVariable(
                 name="steel_scrap",
