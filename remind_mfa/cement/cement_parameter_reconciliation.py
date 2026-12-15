@@ -33,10 +33,8 @@ class CementParameterReconciliation:
             minimize    δᵀ Q⁻¹ δ                       small, uncertainty-weighted corrections
             subject to  r(δ) = ln S_TD - ln S_BU = 0   the two models agree
 
-        where Q = diag(σ_p,k²) and σ_p,k² = ln(1 + v_p,k²) S_r / S_k is the log-space variance of
-        a lognormal parameter with relative uncertainty v_p,k. If `scale_variances_by_stock_share`
-        is set, it is scaled by the inverse share of item k in the stock of its region in the
-        parameter's stock model (at the input parameters); otherwise all items are treated equally.
+        where Q = diag(σ_p,k²) and σ_p,k² = ln(1 + v_p,k²) is the log-space variance of
+        a lognormal parameter with relative uncertainty v_p,k.
         Parameters with zero uncertainty are fixed. The constraint is non-linear in δ,
         so it is linearised around the current
         estimate δ⁽ⁿ⁾ and the linear problem is solved repeatedly, following the weighted
@@ -90,7 +88,6 @@ class CementParameterReconciliation:
         self,
         ref_mfa: CommonMFASystem,
         output_dims_are_independent: bool = False,
-        scale_variances_by_stock_share: bool = False,
     ):
         """
         Initialize the parameter reconciliation.
@@ -102,12 +99,7 @@ class CementParameterReconciliation:
                 (e.g., changing a parameter for region EU does not affect the output for Asia).
                 This allows a more efficient block-diagonal Jacobian computation instead of
                 building the full output × parameter matrix.
-            scale_variances_by_stock_share: If True, scale the variances by S_r / S_k (see class
-                docstring). Off by default: it gives items with a small stock share very large
-                variances, which makes the iteration oscillate between two states in some regions
-                (e.g. with the gtap155 region mapping).
         """
-        self.scale_variances_by_stock_share = scale_variances_by_stock_share
         self._year_of_reconciliation = ref_mfa.dims["h"].items[-1]
         self.common_end_use = ref_mfa.dims["c"]
         # protect ref_mfa flows and stocks from in-place modification; trade is not corrected
@@ -138,7 +130,7 @@ class CementParameterReconciliation:
         bu_prm_names = self.get_relevant_parameters(self.calc_bottom_up_stock, self.prms)
         self._relative_uncertainties = self._build_relative_uncertainties()
         self.variances = {
-            prm_name: self.calc_variances(prm_name, is_top_down=prm_name in td_prm_names)
+            prm_name: self.calc_variances(prm_name)
             for prm_name in td_prm_names | bu_prm_names
         }
         # zero uncertainty parameters do not need to be adjusted
@@ -571,35 +563,11 @@ class CementParameterReconciliation:
             for prm_name, delta_p in delta.items()
         }
 
-    def calc_variances(self, prm_name: str, is_top_down: bool) -> np.ndarray:
-        """Flattened variances σ_p,k² = ln(1 + v_p,k²) S_r / S_k of the log-corrections of a
-        lognormally distributed parameter with relative uncertainty v_p,k (Limpert et al. 2001),
-        scaled by the inverse stock share of item k in its region (see class docstring)."""
+    def calc_variances(self, prm_name: str) -> np.ndarray:
+        """Flattened variances σ_p,k² = ln(1 + v_p,k²) of the log-corrections of a
+        lognormally distributed parameter with relative uncertainty v_p,k (Limpert et al. 2001)."""
         variances = self.relative_uncertainty(prm_name).apply(lambda v: np.log1p(v**2))
-        if self.scale_variances_by_stock_share and np.any(variances.values):
-            variances = variances * self.calc_stock_scaling(prm_name, is_top_down)
         return self.flatten_fd_to_np(variances.cast_to(self.prms_adj_dims[prm_name]))
-
-    def calc_stock_scaling(self, prm_name: str, is_top_down: bool) -> fd.FlodymArray:
-        """Factor S_r / S_k, with S_k the stock of item k of the parameter and S_r the stock of
-        its region in the parameter's stock model. Bottom-up end uses (b) are mapped to common
-        end uses (c) or residential types (d) for parameters resolved by these."""
-        if is_top_down:
-            stock = InflowDrivenHistoricalCementMFASystem.compute_stock(
-                self.prms, self.trds, self.flws, self.stks
-            )[{"h": self._year_of_reconciliation}]
-            stock = StockDrivenCementMFASystem.add_construction_material_split(stock, self.prms)
-        else:
-            stock = BU.concrete_from_floorspace(BU.calc_total_floorspace(self.prms), self.prms)
-        dims = self.prms_adj_dims[prm_name]
-        regional_stock = stock.sum_to(("r",))
-        if "c" in dims.letters:
-            stock = aggregate_bu_to_common(stock, self.common_end_use)
-        if "d" in dims.letters:
-            stock = stock[{"b": dims["d"]}]
-        item_stock = stock.sum_to(dims.letters)
-        min_item_stock = (regional_stock * 0.01).cast_to(item_stock.dims)
-        return regional_stock / item_stock.maximum(min_item_stock)
 
     def _build_relative_uncertainties(self) -> dict[str, float | fd.FlodymArray]:
         return {
