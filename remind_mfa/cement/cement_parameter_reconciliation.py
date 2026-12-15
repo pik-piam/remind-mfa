@@ -130,8 +130,7 @@ class CementParameterReconciliation:
         bu_prm_names = self.get_relevant_parameters(self.calc_bottom_up_stock, self.prms)
         self._relative_uncertainties = self._build_relative_uncertainties()
         self.variances = {
-            prm_name: self.calc_variances(prm_name)
-            for prm_name in td_prm_names | bu_prm_names
+            prm_name: self.calc_variances(prm_name) for prm_name in td_prm_names | bu_prm_names
         }
         # zero uncertainty parameters do not need to be adjusted
         # sorted to ensure deterministic order for reproducibility
