@@ -767,18 +767,18 @@ class CementParameterReconciliation:
             # BU parameters
             population=LogStd(0.0), # drivers stay unchanged
             floorspace_pc=LogStd(0.0), # drivers stay unchanged
-            floorspace_net_to_gross=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # net2gross factor poorly parameterized, and partly catches issues with floorspace_pc, which is more uncertain in low GDP regions
+            floorspace_net_to_gross=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # net2gross factor poorly parameterized, supposed to not only capture building geometry, but also e.g. unregistered floorspace
             concrete_building_mi=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # Based on RASMI: poor data quality in global south => higher uncertainty for low GDP regions
-            structure_split=RatioFactor(1.5), # based on GEM
-            residential_type_split=RatioFactor(1.5), #based on GEM
+            structure_split=RatioFactor(1.8), # based on GEM
+            residential_type_split=RatioFactor(1.8), # derived from GEM
             unoccupied_floorspace_share=FactorRange(fd.FlodymArray(dims=fd.DimensionSet(dim_list=[self.common_end_use]),values=np.array([1.5, 1.8]),)),  # lower data quality for Commercial than Residential: Commercial based on expert estimate
             # TD parameters
             cement_production=LogStd(0.0), # high quality data based on Andrew 2019
-            cement_loss_rate=FactorRange(4.0), # high uncertainty but low impact
+            cement_loss_rate=FactorRange(5.0), # high uncertainty but low impact
             cement_ratio=ValueBounds(0.1, 0.15), # range as reported in ODYM 2.4 3_MC_CementContentConcrete_V1.0
             construction_material_split=ShareBounds(0.70, 0.85), # estimate for concrete share
-            end_use_split=RatioFactor(2.5), # high uncertainty, high iimpact
-            lifetime_mean=FactorRange(1.5), # medium uncertainty, medium impact
+            end_use_split=RatioFactor(2.0), # high uncertainty, high impact
+            lifetime_mean=FactorRange(1.3), # medium uncertainty, medium impact
             lifetime_rel_std=LogStd(0.0), # fixed
         )
         # fmt: on
