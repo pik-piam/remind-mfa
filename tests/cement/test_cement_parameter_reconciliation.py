@@ -187,9 +187,7 @@ def test_relative_std_matches_lognormal_variance():
     assert log_std(RelativeStd(0.3)) ** 2 == pytest.approx(np.log1p(0.3**2))
 
 
-@pytest.mark.parametrize(
-    "confidence, z", [(0.9, 1.6448536), (0.95, 1.9599640)]
-)
+@pytest.mark.parametrize("confidence, z", [(0.9, 1.6448536), (0.95, 1.9599640)])
 def test_factor_range_contains_confidence_mass(confidence: float, z: float):
     """The range [θ/k, θ·k] holds the stated probability mass of the lognormal prior."""
     factor = 1.5
@@ -233,9 +231,7 @@ def test_value_bounds_accept_flodym_arrays():
     sigma = ValueBounds(region_array([1.0, 2.0]), region_array([1.5, 6.0])).log_std()
 
     assert sigma.dims.letters == ("r",)
-    np.testing.assert_allclose(
-        sigma.values, np.log([1.5, 3.0]) / (2 * NormalDist().inv_cdf(0.95))
-    )
+    np.testing.assert_allclose(sigma.values, np.log([1.5, 3.0]) / (2 * NormalDist().inv_cdf(0.95)))
 
 
 def test_share_bounds_accept_flodym_arrays():
