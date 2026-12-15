@@ -1,6 +1,7 @@
-"""Tests for the versioned mrindustry export and the metadata of every export."""
+"""Tests for the mrindustry export, named by a prefix template, and the metadata of every export."""
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -8,6 +9,7 @@ from typing import cast
 import flodym as fd
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
 from remind_mfa.common import helpers
 from remind_mfa.common.code_version import CodeVersion
@@ -15,11 +17,12 @@ from remind_mfa.common.common_export import CommonDataExporter, RemindInputVaria
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.common.config_loader import load_config
-from remind_mfa.common.helpers import ModelNames, get_model_class
+from remind_mfa.common.helpers import ExportPrefixTemplate, ModelNames, get_model_class
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 VERSION = CodeVersion(remind_mfa_version="1.0.1", git_sha=SHA)
-VERSION_FOLDER = "1.0.1-01234567"
+PREFIX = "mrindustry_1.0.1_01234567"
+BATCH_FOLDER = f"{PREFIX}_batch"
 DIMS = fd.DimensionSet(
     dim_list=[
         fd.Dimension(name="Time", letter="t", items=[2020, 2021]),
@@ -43,11 +46,13 @@ def fixed_code_version(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(helpers, "_BATCH_EXPORT_PATH", None)
 
 
+def mrindustry_config(model: ModelNames = ModelNames.STEEL) -> dict:
+    """Configuration of a run with the mrindustry configuration layer."""
+    return load_config(["default", "mrindustry"], model)
+
+
 def make_run(
-    export_path: Path,
-    model: ModelNames = ModelNames.STEEL,
-    scenario: str = "SSP2",
-    export_mrindustry: bool = True,
+    export_path: Path, model: ModelNames = ModelNames.STEEL, scenario: str = "SSP2"
 ) -> tuple[Exporter, CommonModel]:
     """Exporter and computed model stand-in of a run with the mrindustry configuration.
 
@@ -55,12 +60,10 @@ def make_run(
         export_path: Base folder of the export.
         model: Model of the run.
         scenario: Scenario of the run.
-        export_mrindustry: Whether the run writes the mrindustry export.
     """
-    config = load_config(["default", "mrindustry"], model)
+    config = mrindustry_config(model)
     config["model_switches"]["scenario"] = scenario
     config["export"] |= {"path": str(export_path), "pickle": {"do_export": False}}
-    config["export"]["mrindustry"]["do_export"] = export_mrindustry
     cfg = get_model_class(model).ConfigCls(**config)
     exporter = Exporter(cfg=cfg.export, display_names=CommonDisplayNames())
     run = SimpleNamespace(cfg=cfg, name=model.value, future_mfa=None)
@@ -68,22 +71,22 @@ def make_run(
 
 
 def metadata_path(exporter: Exporter) -> Path:
-    """Metadata file in the version folder of a run."""
+    """Metadata file in the batch folder of a run."""
     return Path(exporter.run_path()).parent / "metadata.json"
 
 
-def test_export_is_written_into_a_version_folder(tmp_path: Path):
+def test_export_is_named_by_version_and_commit(tmp_path: Path):
     exporter, run = make_run(tmp_path)
 
     exporter.export(run)
 
-    run_folder = "steel_SSP2_iso249"
+    run_folder = f"{PREFIX}_steel_SSP2_iso249"
     files = (path for path in tmp_path.rglob("*") if path.is_file())
     assert sorted(path.relative_to(tmp_path).as_posix() for path in files) == [
-        f"mrindustry_batch/{VERSION_FOLDER}/metadata.json",
-        f"mrindustry_batch/{VERSION_FOLDER}/{run_folder}/flow.csv",
+        f"{BATCH_FOLDER}/metadata.json",
+        f"{BATCH_FOLDER}/{run_folder}/flow.csv",
     ]
-    csv_path = tmp_path / "mrindustry_batch" / VERSION_FOLDER / run_folder / "flow.csv"
+    csv_path = tmp_path / BATCH_FOLDER / run_folder / "flow.csv"
     assert csv_path.read_text(encoding="utf-8").splitlines() == [
         "Time,Region,flow",
         "2020,EUR,1.0",
@@ -103,11 +106,12 @@ def test_metadata_describes_code_and_input_data(tmp_path: Path):
     assert metadata == {
         "remind_mfa_version": "1.0.1",
         "git_sha": SHA,
+        "git_dirty": False,
         "input_data_revision": run.cfg.input.input_data_revision,
     }
 
 
-def test_models_and_scenarios_share_the_version_folder(tmp_path: Path):
+def test_models_and_scenarios_share_the_batch_folder(tmp_path: Path):
     runs = [
         make_run(tmp_path, model=ModelNames.STEEL, scenario="SSP2"),
         make_run(tmp_path, model=ModelNames.CEMENT, scenario="SSP2"),
@@ -117,43 +121,49 @@ def test_models_and_scenarios_share_the_version_folder(tmp_path: Path):
     for exporter, run in runs:
         exporter.export(run)
 
-    (version_folder,) = (tmp_path / "mrindustry_batch").iterdir()
-    assert sorted(path.name for path in version_folder.iterdir()) == [
-        "cement_SSP2_iso249",
+    (batch_folder,) = tmp_path.iterdir()
+    assert batch_folder.name == BATCH_FOLDER
+    assert sorted(path.name for path in batch_folder.iterdir()) == [
         "metadata.json",
-        "plastics_SSP1_eu21",
-        "steel_SSP2_iso249",
+        f"{PREFIX}_cement_SSP2_iso249",
+        f"{PREFIX}_plastics_SSP1_eu21",
+        f"{PREFIX}_steel_SSP2_iso249",
     ]
 
 
-def test_export_without_git_records_unknown_sha(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    without_git = CodeVersion(remind_mfa_version="1.0.1")
-    monkeypatch.setattr(CodeVersion, "detect", lambda: without_git)
+def test_uncommitted_changes_are_written_as_patch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    patch = "diff --git a/model.py b/model.py\n"
+    dirty = CodeVersion(remind_mfa_version="1.0.1", git_sha=SHA, git_patch=patch)
+    monkeypatch.setattr(CodeVersion, "detect", lambda: dirty)
     exporter, run = make_run(tmp_path)
 
     exporter.export(run)
 
-    metadata = json.loads(metadata_path(exporter).read_text(encoding="utf-8"))
-    assert metadata["git_sha"] == "unknown"
-    assert metadata_path(exporter).parent.name == "1.0.1-unknown"
+    patch_path = metadata_path(exporter).parent / "uncommitted_changes.patch"
+    assert json.loads(metadata_path(exporter).read_text(encoding="utf-8"))["git_dirty"] is True
+    assert patch_path.read_bytes() == patch.encode("utf-8")
 
 
-@pytest.mark.parametrize(
-    ("bundle_export", "metadata_file"),
-    [
-        (True, "mrindustry_batch/metadata.json"),
-        (False, "mrindustry_steel_SSP2_iso249/metadata.json"),
-    ],
-    ids=["bundled", "not bundled"],
-)
-def test_export_without_mrindustry_writes_metadata_without_version_folder(
-    tmp_path: Path, bundle_export: bool, metadata_file: str
-):
-    exporter, run = make_run(tmp_path, export_mrindustry=False)
-    exporter.cfg.bundle_export = bundle_export
+def test_export_without_bundle_writes_metadata_into_the_run_folder(tmp_path: Path):
+    exporter, run = make_run(tmp_path)
+    exporter.cfg.bundle_export = False
 
     exporter.export(run)
 
-    files = [path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.*")]
+    metadata_file = f"{PREFIX}_steel_SSP2_iso249/metadata.json"
+    files = [path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("metadata.json")]
     assert files == [metadata_file]
-    assert json.loads((tmp_path / metadata_file).read_text(encoding="utf-8"))["git_sha"] == SHA
+
+
+def test_prefix_placeholders_are_filled():
+    prefix = ExportPrefixTemplate("${date}_${version}_${hash}").fill()
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d--\d\d-\d\d-\d\d_1\.0\.1_01234567", prefix)
+
+
+def test_prefix_with_unknown_placeholder_is_rejected():
+    config = mrindustry_config()
+    config["export"]["prefix"] = "mrindustry_${sha}"
+
+    with pytest.raises(ValidationError, match="placeholders"):
+        get_model_class(ModelNames.STEEL).ConfigCls(**config)

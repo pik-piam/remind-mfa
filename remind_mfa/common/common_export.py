@@ -19,9 +19,9 @@ from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.docs_export import DocumentationExporter
 from remind_mfa.common.code_version import UNKNOWN, CodeVersion
 from remind_mfa.common.helpers import (
+    ExportPrefixTemplate,
     RemindMFABaseModel,
     batch_export_path,
-    export_dir_prefix,
 )
 
 if TYPE_CHECKING:
@@ -85,6 +85,7 @@ class CommonDataExporter(RemindMFABaseModel):
     }
 
     METADATA_FILENAME: ClassVar[str] = "metadata.json"
+    PATCH_FILENAME: ClassVar[str] = "uncommitted_changes.patch"
 
     _model: Optional["CommonModel"] = PrivateAttr(default=None)
     _run_path: Optional[str] = PrivateAttr(default=None)
@@ -483,13 +484,16 @@ class CommonDataExporter(RemindMFABaseModel):
     def write_metadata(self):
         """Write the code version and input data revision of the export.
 
-        A bundled export writes it into the folder that holds its run folders, other exports write
-        it into the run folder.
+        If tracked files have uncommitted changes, they are written next to it as a patch to the
+        commit.
+        A bundled export writes both into the folder that holds its run folders, other exports
+        write them into the run folder.
         """
         code_version = CodeVersion.detect()
         metadata = {
             "remind_mfa_version": code_version.remind_mfa_version,
             "git_sha": code_version.git_sha or UNKNOWN,
+            "git_dirty": code_version.git_dirty,
             "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "input_data_revision": self._model.cfg.input.input_data_revision,
         }
@@ -498,6 +502,14 @@ class CommonDataExporter(RemindMFABaseModel):
         with open(folder / self.METADATA_FILENAME, "w", encoding="utf-8") as file:
             json.dump(metadata, file, indent=2)
             file.write("\n")
+        patch_path = folder / self.PATCH_FILENAME
+        if code_version.git_patch:
+            patch_path.write_text(
+                code_version.git_patch, encoding="utf-8", errors="surrogateescape", newline=""
+            )
+        else:
+            # left by an earlier export of the same commit
+            patch_path.unlink(missing_ok=True)
 
     def write_mrindustry(self):
         """Write the results needed as inputs to REMIND."""
@@ -543,19 +555,12 @@ class CommonDataExporter(RemindMFABaseModel):
             if self.cfg.bundle_export:
                 self.cfg.path = batch_export_path(self.cfg.path, self.cfg.prefix)
             name = (
-                f"{self._model.name}_{self._model.cfg.model_switches.scenario}_"
-                f"{self._model.cfg.input.region_mapping}"
+                f"{ExportPrefixTemplate(self._model.cfg.export.prefix).fill()}_{self._model.name}_"
+                f"{self._model.cfg.model_switches.scenario}_{self._model.cfg.input.region_mapping}"
             )
             if self.cfg.run_suffix:
                 name = f"{name}_{self.cfg.run_suffix}"
-            if self.cfg.do_export and self.cfg.mrindustry.do_export:
-                # Special handling of mrindustry exports (have versioned folder)
-                code = CodeVersion.detect()
-                version_folder = f"{code.remind_mfa_version}-{code.short_sha}"
-                run_path = Path(self.cfg.path) / version_folder / name
-            else:
-                prefix = export_dir_prefix(self._model.cfg.export.prefix)
-                run_path = Path(self.cfg.path) / f"{prefix}_{name}"
+            run_path = Path(self.cfg.path) / name
             run_path.mkdir(parents=True, exist_ok=True)
             self._run_path = str(run_path)
         return self._run_path

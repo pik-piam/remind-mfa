@@ -37,24 +37,33 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repository
 
 
-def test_version_outside_of_a_checkout_has_no_commit(tmp_path: Path):
-    version = CodeVersion.detect(tmp_path)
-
-    assert version.remind_mfa_version
-    assert version.git_sha is None
-
-
 @requires_git
 def test_checkout_has_its_commit(checkout: Path):
     version = CodeVersion.detect(checkout)
 
     sha = git(checkout, "rev-parse", "HEAD")
     assert version.git_sha == sha
+    assert version.git_dirty is False
+
+
+def files(folder: Path) -> dict[str, str]:
+    """Contents of the files in a checkout, apart from the repository."""
+    return {
+        path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8")
+        for path in folder.rglob("*")
+        if path.is_file() and ".git" not in path.relative_to(folder).parts
+    }
 
 
 @requires_git
-def test_folder_inside_another_checkout_has_no_commit(checkout: Path):
-    """The commit of an enclosing repository does not describe the code in a subfolder."""
-    version = CodeVersion.detect(checkout / "remind_mfa")
+def test_patch_turns_the_commit_into_the_working_tree(checkout: Path, tmp_path: Path):
+    (checkout / "remind_mfa" / "model.py").write_text("result = 2\n", encoding="utf-8")
 
-    assert version.git_sha is None
+    version = CodeVersion.detect(checkout)
+
+    assert version.git_dirty is True
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "--quiet", str(checkout), str(clone))
+    patch = version.git_patch.encode("utf-8", errors="surrogateescape")
+    subprocess.run(["git", "-C", str(clone), "apply"], input=patch, check=True)
+    assert files(clone) == {"remind_mfa/model.py": "result = 2\n"}

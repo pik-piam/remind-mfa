@@ -1,4 +1,4 @@
-"""Version of the running remind-mfa code: package version and git commit."""
+"""Version information of the running remind-mfa code."""
 
 import os
 import subprocess
@@ -55,15 +55,27 @@ class GitCheckout:
             return None
         return lines[1]
 
+    def changes(self) -> str | None:
+        """Uncommitted changes of the tracked files as a patch, None if there are none."""
+        return self._git("diff", "--binary", "HEAD") or None
+
 
 @dataclass(frozen=True)
 class CodeVersion:
-    """Version of the remind-mfa code: the package version and the commit."""
+    """Version information of the remind-mfa code."""
 
     remind_mfa_version: str
     """Version of the remind-mfa package."""
     git_sha: str | None = None
     """Commit that is checked out, None if the code does not run from a git checkout."""
+    git_patch: str | None = None
+    """Uncommitted changes of the tracked files as a patch to the recorded commit, or None if
+    there are none."""
+
+    @property
+    def git_dirty(self) -> bool:
+        """Whether the tracked files have uncommitted changes."""
+        return bool(self.git_patch)
 
     @property
     def short_sha(self) -> str:
@@ -81,4 +93,7 @@ class CodeVersion:
             remind_mfa_version = version("remind-mfa")
         except PackageNotFoundError:
             remind_mfa_version = UNKNOWN
-        return cls(remind_mfa_version, GitCheckout(root).head_sha())
+        checkout = GitCheckout(root)
+        git_sha = checkout.head_sha()
+        git_patch = checkout.changes() if git_sha else None
+        return cls(remind_mfa_version, git_sha, git_patch)
