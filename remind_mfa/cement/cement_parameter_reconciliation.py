@@ -739,41 +739,49 @@ class CementParameterReconciliation:
         `prms_adj_dims[p]`.
 
         Raises:
-            ValueError: If `uncertainty_estimates` has no entry for one of the parameters.
+            ValueError: If `uncertainty_estimates` has no entry for one of the parameters, or
+                has an entry whose key is not a parameter.
         """
         estimates = self.uncertainty_estimates()
+        unknown = estimates.keys() - self.input_prms.keys()
+        if unknown:
+            raise ValueError(
+                f"Uncertainty estimates given for {sorted(unknown)}, which are not parameters."
+            )
         missing = prm_names - estimates.keys()
         if missing:
             raise ValueError(f"Uncertainty estimates missing for {sorted(missing)}.")
-        return {
-            prm_name: self.flatten_fd_to_np(
-                (estimates[prm_name].log_std() ** 2).cast_to(self.prms_adj_dims[prm_name])
-            )
-            for prm_name in prm_names
-        }
+        variances = {}
+        for prm_name in prm_names:
+            log_std = estimates[prm_name].log_std()
+            variance = (log_std**2).cast_to(self.prms_adj_dims[prm_name])
+            variances[prm_name] = self.flatten_fd_to_np(variance)
+        return variances
 
     def uncertainty_estimates(self) -> dict[str, UncertaintyEstimate]:
         """Uncertainty estimate of every parameter used by the top-down and bottom-up stock
-        models. Entries for parameters the models do not use are ignored."""
+        models. Entries for parameters the models do not use are ignored, but every key must
+        be a parameter (checked in `calc_variances`)."""
+        # fmt: off
         return dict(
             # BU parameters
-            # TODO MI std could be calculated from source in mrmfa (maybe other parameters, too)
-            concrete_building_mi=RelativeStd(0.2 + 0.3 * self.prms["development_weight"]),
-            residential_type_split=RelativeStd(0.2),
-            structure_split=RelativeStd(0.2),
-            floorspace_pc=RelativeStd(0.4),
-            floorspace_net_to_gross=RelativeStd(0.1),
-            population=LogStd(0.0),
-            unoccupied_floorspace_share=RelativeStd(0.5),
+            population=LogStd(0.0), # drivers stay unchanged
+            floorspace_pc=LogStd(0.0), # drivers stay unchanged
+            floorspace_net_to_gross=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # net2gross factor poorly parameterized, and partly catches issues with floorspace_pc, which is more uncertain in low GDP regions
+            concrete_building_mi=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # Based on RASMI: poor data quality in global south => higher uncertainty for low GDP regions
+            structure_split=RatioFactor(1.5), # based on GEM
+            residential_type_split=RatioFactor(1.5), #based on GEM
+            unoccupied_floorspace_share=FactorRange(fd.FlodymArray(dims=fd.DimensionSet(dim_list=[self.common_end_use]),values=np.array([1.5, 1.8]),)),  # lower data quality for Commercial than Residential: Commercial based on expert estimate
             # TD parameters
-            cement_loss_rate=RelativeStd(0.2),
-            cement_production=LogStd(0.0),
-            cement_ratio=RelativeStd(0.1),
-            construction_material_split=RelativeStd(0.4),
-            end_use_split=RelativeStd(0.5),
-            lifetime_mean=RelativeStd(0.4),
-            lifetime_rel_std=LogStd(0.0),
+            cement_production=LogStd(0.0), # high quality data based on Andrew 2019
+            cement_loss_rate=FactorRange(4.0), # high uncertainty but low impact
+            cement_ratio=ValueBounds(0.1, 0.15), # range as reported in ODYM 2.4 3_MC_CementContentConcrete_V1.0
+            construction_material_split=ShareBounds(0.70, 0.85), # estimate for concrete share
+            end_use_split=RatioFactor(2.5), # high uncertainty, high iimpact
+            lifetime_mean=FactorRange(1.5), # medium uncertainty, medium impact
+            lifetime_rel_std=LogStd(0.0), # fixed
         )
+        # fmt: on
 
     def reshape_np_to_fd(
         self, flat_arr: np.ndarray, target_dims: fd.DimensionSet
