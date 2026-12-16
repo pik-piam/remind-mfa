@@ -74,6 +74,12 @@ def get_bottom_up_system_definition(
 
 bottom_up_scenario_parameters = [
     ExtrapolationDefinition(
+        name="floorspace_net_to_gross",
+        dim_letters=("r", "c"),
+        blending_function="poly_mix",
+        description="Ratio of gross to net floorspace.",
+    ),
+    ExtrapolationDefinition(
         name="unoccupied_floorspace_share",
         dim_letters=("r", "c"),
         blending_function="poly_mix",

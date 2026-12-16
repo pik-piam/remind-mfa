@@ -29,15 +29,21 @@ daccu_production_rate,plastics,0.01,"{year: 2100, type: target}",,
 # --- Cement (top-down) ---
 saturation_level,cement,180,,,Corresponds to about 24 t cement at historical cement ratios
 n_trend_years,cement,5,,"{Region: CHA}",
+development_gdppc_low,cement,8000,,,GDP per capita below which parameters fully converge to their global means
+development_gdppc_high,cement,30000,,,GDP per capita above which regions keep their own parameter values
+cement_ratio,cement,cement_ratio_target,"{year: 2060, type: target}",,Low-GDP regions converge their cement content of new concrete and mortar to the global mean
 cement_ratio,cement,1.0,"{year: 2100, type: factor}",,Cement content of new concrete and mortar is scaled by factor
+cement_loss_rate,cement,cement_loss_rate_target,"{year: 2060, type: target}",,Low-GDP regions converge their construction loss rate to the global mean
+construction_material_split,cement,construction_material_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their construction material split to the global mean
 flow_approaching_time,cement,30,,"{Region: CHA}",
 
 # --- Cement (bottom-up) ---
-concrete_building_mi,cement,1.0,"{year: 2060, type: factor}",,
+concrete_building_mi,cement,concrete_building_mi_target,"{year: 2060, type: target}",,Low-GDP regions converge their concrete intensity of floor area to the global mean
+concrete_building_mi,cement,1.0,"{year: 2060, type: factor}",,Concrete intensity of floor area is scaled by factor
+floorspace_net_to_gross,cement,floorspace_net_to_gross_target,"{year: 2060, type: target}",,Low-GDP regions converge their gross-to-net floorspace ratio to the global mean
 structure_split,cement,structure_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their structure split to the global mean
 min_timber_share,cement,0.0,,,Minimum timber share the structure split target is lifted to
+unoccupied_floorspace_share,cement,unoccupied_floorspace_share_target,"{year: 2060, type: target}",,Low-GDP regions converge their unoccupied floorspace share to the global mean
 unoccupied_floorspace_share,cement,0.1,"{year: 2060, type: target}","{Region: CHA, Common End Use: Residential}",
 unoccupied_floorspace_share,cement,0.05,"{year: 2060, type: target}","{Region: CHA, Common End Use: Commercial}",
 residential_type_split,cement,residential_type_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their residential type split to the global mean
-development_gdppc_low,cement,8000,,,GDP per capita below which splits fully converge to their global means
-development_gdppc_high,cement,30000,,,GDP per capita above which regions keep their own splits

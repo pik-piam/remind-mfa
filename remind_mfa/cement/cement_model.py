@@ -159,6 +159,12 @@ class CementModel(CommonModel[CementCfg]):
             global_share=prm["development_weight"],
             target_name="end_use_split_limit",
         )
+        for name in ("cement_ratio", "cement_loss_rate", "construction_material_split"):
+            self.add_global_mean_target(
+                name,
+                weights=prm["gdppc"] * prm["population"],
+                global_share=prm["development_weight"],
+            )
 
         # construct lifetime std from (reconciled) mean and relative std
         lifetime_std = fd.Parameter(dims=prm["lifetime_mean"].dims, name="lifetime_std")
@@ -170,8 +176,15 @@ class CementModel(CommonModel[CementCfg]):
 
     def calculate_bottom_up_scenario_parameters(self):
 
-        # residential type and structure split targets: floorspace-weighted global means
         prm = self.parameters
+        for name in ("floorspace_net_to_gross", "unoccupied_floorspace_share", "concrete_building_mi"):
+            self.add_global_mean_target(
+                name,
+                weights=prm["gdppc"] * prm["population"],
+                global_share=prm["development_weight"],
+            )
+
+        # residential type and structure split targets: floorspace-weighted global means
         floorspace = self.at_last_historical_year(BU.calc_total_floorspace(prm))
         self.add_global_mean_target(
             "residential_type_split",
