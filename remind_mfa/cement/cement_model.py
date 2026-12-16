@@ -178,14 +178,20 @@ class CementModel(CommonModel[CementCfg]):
 
         prm = self.parameters
         gdp = prm["gdppc"] * prm["population"]
-        for name in ("floorspace_net_to_gross", "unoccupied_floorspace_share", "residential_type_split"):
+        for name in (
+            "floorspace_net_to_gross",
+            "unoccupied_floorspace_share",
+            "residential_type_split",
+        ):
             self.add_global_mean_target(name, weights=gdp, global_share=prm["development_weight"])
 
         # structure split and concrete material intensity: GDP weights times the market share
         # of the building type (and structure) in the region's floorspace, so that a region
         # does not dominate the mean of a building type or structure it hardly uses.
         floorspace_bu = expand_common_to_bu(self.at_last_historical_year(prm["floorspace_pc"]), prm)
-        structure_market_share = (floorspace_bu * prm["structure_split"]).get_shares_over(("b", "s")).maximum(1e-6)
+        structure_market_share = (
+            (floorspace_bu * prm["structure_split"]).get_shares_over(("b", "s")).maximum(1e-6)
+        )
         structure_split_mean = self.add_global_mean_target(
             "structure_split",
             weights=gdp * structure_market_share.sum_over("s"),
