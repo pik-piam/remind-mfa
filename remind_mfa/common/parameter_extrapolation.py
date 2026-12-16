@@ -6,7 +6,7 @@ from numbers import Number
 
 from remind_mfa.common.assumptions_doc import add_assumption_doc
 from remind_mfa.common.data_blending import blend
-from remind_mfa.common.scenarios import ExtrapolationScenarioParameter
+from remind_mfa.common.scenarios import ExtrapolationLayer, ExtrapolationScenarioParameter
 
 
 class ParameterExtrapolation:
@@ -30,6 +30,12 @@ class ParameterExtrapolation:
       and is multiplied by a factor blending from 1 to the given value by the factor year.
       The anchor is the baseline itself — so for a 't' parameter it scales the pre-existing
       future trajectory, and for an 'h'/static one it scales the (constant) last historical value.
+
+    A parameter can carry both a target and a factor layer, each with its own values and
+    years. The target blend is applied first, then the result is multiplied by the factor
+    blend: ``value(t) = T(t) * F(t)``, where ``T`` is the target blend (baseline where no
+    target is set) and ``F`` the factor blend (1 where no factor is set). The factor thus
+    scales the whole value, including the part not yet converged to the target.
 
     Scenario values are either numbers or strings naming another model parameter, in which case
     the values of the referenced parameter at the entry's coordinates serve as the target/factor.
@@ -55,40 +61,38 @@ class ParameterExtrapolation:
         prepared = self._prepare_parameter(parameter, name)
         last_hist = prepared[{"t": self._last_historical_time}]
 
-        endpoint_year = self.scenario_parameter.extras.get("year")
-        self._warn_values_without_year(endpoint_year, name)
-        self._check_years_after_history(endpoint_year, name)
-        is_specified = self._specified_mask(endpoint_year, last_hist.dims)
-        unspec = 1 - is_specified
+        layers = self.scenario_parameter.resolve_layers()
+        for layer_type, layer in layers.items():
+            label = name if layer_type is None else f"{name} ({layer_type})"
+            self._warn_values_without_year(layer, label)
+            self._check_years_after_history(layer, label)
 
-        # keep the baseline where no scenario is specified; targeted entries start at zero
-        new_values = prepared * unspec
+        target_layer = layers.get("target")
+        is_targeted = self._specified_mask(target_layer, self.scenario_parameter.dims)
+        # keep the baseline where no target is specified; targeted entries start at zero
+        new_values = prepared * (1 - is_targeted)
+        if target_layer is not None and target_layer.year is not None:
+            target = self._resolve_endpoint(prepared, target_layer, name)
+            new_values = new_values + is_targeted * self._absolute_values(
+                last_hist, target, target_layer.year, prepared.dims
+            )
 
-        endpoint = self._resolve_endpoint(prepared, endpoint_year, name)
-        ext_type = None
-        if endpoint_year is not None:
-            ext_type = self.scenario_parameter.resolve_type()
-            if ext_type == "target":
-                new_values = new_values + is_specified * self._absolute_values(
-                    last_hist, endpoint, endpoint_year, prepared.dims
-                )
-            elif ext_type == "factor":
-                new_values = new_values + is_specified * prepared * self._relative_factors(
-                    endpoint, endpoint_year, prepared.dims
-                )
-            else:
-                # safety check that should never be reached - resolve_type() fails first.
-                raise ValueError(
-                    f"Extrapolation type of '{name}' must be 'target' or 'factor', not '{ext_type}'."
-                )
+        # scale the (target-blended) values by the factor blend where a factor is specified
+        factor_layer = layers.get("factor")
+        is_factored = self._specified_mask(factor_layer, self.scenario_parameter.dims)
+        if factor_layer is not None and factor_layer.year is not None:
+            factor = self._resolve_endpoint(prepared, factor_layer, name)
+            factor_blend = self._relative_factors(factor, factor_layer.year, prepared.dims)
+            new_values = new_values * (1 - is_factored) + is_factored * new_values * factor_blend
 
+        is_specified = is_targeted.maximum(is_factored)
         if self.definition.split_dimension_letter is not None:
             new_values = self._renormalize_split(new_values, prepared, is_specified, name)
 
         add_assumption_doc(
             type="model switch",
             name=f"Extrapolation of {name}",
-            description=self._description(name, is_specified, endpoint_year, ext_type),
+            description=self._description(name, is_targeted, is_factored),
         )
 
         # preserve historical values
@@ -123,47 +127,51 @@ class ParameterExtrapolation:
     def _last_historical_time(self) -> Number:
         return self.historical_time.items[-1]
 
+    @staticmethod
     def _specified_mask(
-        self, year: Optional[fd.FlodymArray], dims: fd.DimensionSet
+        layer: ExtrapolationLayer | None, dims: fd.DimensionSet
     ) -> fd.FlodymArray:
-        """1.0 where a target/factor year is set (> 0), 0.0 elsewhere."""
-        if year is None:
-            return fd.Parameter(dims=dims)
-        return year.apply(lambda x: (x > 0).astype(float))
+        """1.0 where the layer sets a target/factor year (> 0), 0.0 elsewhere.
 
-    def _warn_values_without_year(self, endpoint_year: Optional[fd.FlodymArray], name: str):
+        Without a layer or without years in it, returns zeros on ``dims``.
+        """
+        if layer is None or layer.year is None:
+            return fd.Parameter(dims=dims)
+        return layer.year.apply(lambda x: (x > 0).astype(float))
+
+    def _warn_values_without_year(self, layer: ExtrapolationLayer, name: str):
         """Warn about values set at coordinates without a 'year' in 'extra'.
 
         Such values have no effect: without a year, the entry keeps its baseline.
         """
-        is_set = self.scenario_parameter.is_set
-        no_effect = is_set * (1 - self._specified_mask(endpoint_year, is_set.dims))
+        is_set = layer.is_set
+        no_effect = is_set * (1 - self._specified_mask(layer, is_set.dims))
         slices = no_effect.items_where(lambda x: x > 0.5)
         if slices.size == 0:
             return
         logging.warning(
-            f"'{name}' has values set at {len(slices)} coordinate(s) without "
-            f"'year' in 'extra'; they will have no effect: {self._format_coordinates(slices)}. "
-            "Set 'year' in 'extra' or remove the value."
+            f"'{name}' has values set at {len(slices)} coordinate(s) "
+            f"without 'year' in 'extra'; they will have no effect: "
+            f"{self._format_coordinates(slices)}. Set 'year' in 'extra' or remove the value."
         )
 
-    def _check_years_after_history(self, endpoint_year: Optional[fd.FlodymArray], name: str):
+    def _check_years_after_history(self, layer: ExtrapolationLayer, name: str):
         """Raise if a 'year' in 'extra' lies at or before the last historical year.
 
         The blend anchors at the last historical year; an endpoint year at it would
         divide by zero (yielding NaNs), an earlier one would silently reverse the
         blend so the entry keeps its baseline.
         """
-        if endpoint_year is None:
+        if layer.year is None:
             return
-        invalid = endpoint_year.items_where(lambda y: (y > 0) & (y <= self._last_historical_time))
+        invalid = layer.year.items_where(lambda y: (y > 0) & (y <= self._last_historical_time))
         if invalid.size == 0:
             return
         raise ValueError(
-            f"'{name}' has 'year' entries in 'extra' at or before the last historical year "
-            f"at {len(invalid)} coordinate(s): {self._format_coordinates(invalid)}. "
-            f"Endpoint years must lie after the historical period, which ends in "
-            f"{self._last_historical_time}."
+            f"'{name}' has 'year' entries in 'extra' at or before the "
+            f"last historical year at {len(invalid)} coordinate(s): "
+            f"{self._format_coordinates(invalid)}. Endpoint years must lie after the "
+            f"historical period, which ends in {self._last_historical_time}."
         )
 
     @staticmethod
@@ -177,24 +185,18 @@ class ParameterExtrapolation:
     def _resolve_endpoint(
         self,
         prepared: fd.Parameter,
-        endpoint_year: Optional[fd.FlodymArray],
+        layer: ExtrapolationLayer,
         name: str,
-    ) -> Optional[fd.FlodymArray]:
-        """Resolve the raw scenario values (numbers or parameter names) to a float array.
+    ) -> fd.FlodymArray:
+        """Resolve the raw layer values (numbers or parameter names) to a float array.
 
-        The raw scenario value array has dtype object; string entries name a model
+        The raw layer value array has dtype object; string entries name a model
         parameter whose values at the entry's coordinates serve as the endpoint. The
         result spans the prepared dims, so a reference with a 't' dimension yields a
-        time-dependent endpoint (trajectory-following). Returns None if no endpoint
-        year is set (all entries keep their baseline).
+        time-dependent endpoint (trajectory-following).
         """
-        if endpoint_year is None:
-            return None
-
-        raw = self.scenario_parameter.value
-
-        values = raw.cast_values_to(prepared.dims)
-        for ref_name in self.scenario_parameter.referenced_parameters():
+        values = layer.value.cast_values_to(prepared.dims)
+        for ref_name in layer.referenced_parameters():
             reference = self._get_reference(ref_name, prepared, name)
             mask = values == ref_name
             values[mask] = reference.cast_values_to(prepared.dims)[mask]
@@ -372,19 +374,22 @@ class ParameterExtrapolation:
     def _description(
         self,
         name: str,
-        is_specified: fd.FlodymArray,
-        endpoint_year: Optional[fd.FlodymArray],
-        ext_type: Optional[str],
+        is_targeted: fd.FlodymArray,
+        is_factored: fd.FlodymArray,
     ) -> str:
         """Short summary of the applied extrapolation; details are in the scenario config."""
-        has_scenario = endpoint_year is not None and is_specified.values.any()
-        if not has_scenario:
+        has_target, has_factor = is_targeted.values.any(), is_factored.values.any()
+        if not (has_target or has_factor):
             return (
                 f"Parameter '{name}' is extended into the future; "
                 "all entries keep their baseline."
             )
 
-        if ext_type == "target":
+        if has_target and has_factor:
+            mode = (
+                "blending to absolute scenario targets and scaling the result by scenario factors"
+            )
+        elif has_target:
             mode = "blending to absolute scenario targets"
         else:
             mode = "scaling the baseline by scenario factors"
@@ -397,7 +402,7 @@ class ParameterExtrapolation:
             sentence += ", (partly) converging to " + ", ".join(f"'{r}'" for r in references)
         sentences = [sentence + "."]
 
-        if not is_specified.values.all():
+        if not is_targeted.maximum(is_factored).values.all():
             sentences.append("Entries without scenario data keep their baseline.")
 
         if self.definition.split_dimension_letter is not None:
@@ -445,6 +450,10 @@ class ParameterExtrapolationManager:
         endpoint of another extrapolated parameter is extrapolated first, independent
         of definition order. Ties keep the definition order. Circular references raise.
 
+        A missing parameter with ``create_new`` in its definition is created with baseline
+        1.0 if its scenario rows form a factor layer, else 0.0 (target layer). Having both
+        a target and a factor layer on a new parameter raises.
+
         Args:
             parameters: Dictionary of parameters to potentially extrapolate
             scenario_parameters: Scenario values, including structured extrapolation inputs.
@@ -468,8 +477,15 @@ class ParameterExtrapolationManager:
                     raise ValueError(
                         f"Parameter '{param_name}' not found in parameters. Use create_new=True to create it."
                     )
-                parameter = fd.Parameter(name=param_name, dims=scenario_parameter.value.dims)
-                parameter[...] = 1.0 if scenario_parameter.resolve_type() == "factor" else 0.0
+                layer_types = set(scenario_parameter.resolve_layers())
+                if {"target", "factor"} <= layer_types:
+                    raise ValueError(
+                        f"New parameter '{param_name}' (create_new) declares both 'target' and "
+                        "'factor' rows. A new parameter has no baseline, so it supports only "
+                        "one type: 'factor' (baseline 1.0) or 'target' (baseline 0.0)."
+                    )
+                parameter = fd.Parameter(name=param_name, dims=scenario_parameter.dims)
+                parameter[...] = 1.0 if layer_types == {"factor"} else 0.0
             else:
                 parameter = modified_parameters[param_name]
 

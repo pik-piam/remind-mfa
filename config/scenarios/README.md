@@ -77,11 +77,40 @@ The definition in the code holds some modelling decisions, like the blending fun
 | Key    | Description |
 |--------|-------------|
 | `year` | Year by which the endpoint is reached; afterwards the value is held constant. Must lie after the last historical year, else an error is raised. Values without `year` have no effect and trigger a warning. |
-| `type` | `target`: blend from the last historical value to `value` (an existing future trajectory is ignored). `factor`: multiply the baseline by a factor that blends from 1 to `value`. |
+| `type` | `target`: blend from the last historical value to `value` (an existing future trajectory is ignored). `factor`: multiply by a factor that blends from 1 to `value`. |
 
-Each parameter has a single type. Declaring it on one row (e.g. in `BASE`) covers all rows, including inherited ones. Mixed types, or `year` without any declared type, raise an error. Without any scenario rows, the parameter keeps its baseline, e.g. `polymer_shares_use_inflow`.
+A parameter can have a `target` layer, a `factor` layer, or both. Each layer has its own values and years. The target is applied first, then the result is multiplied by the factor: `value(t) = T(t) · F(t)`. Here `T(t)` is the target blend (the baseline where no target is set) and `F(t)` the factor blend (1 where no factor is set). The factor thus scales the whole value, including the part that has not yet converged to the target. Without a target, the factor scales the baseline.
+
+Rules for the types:
+
+- Within a layer, later rows overwrite earlier ones at the same coordinates, separately for `value` and each `extra` key. Rows of different layers never overwrite each other.
+- If a parameter declares a single type, rows without `type` follow it. Declaring it on one row (e.g. in `BASE`) covers all rows, including inherited ones.
+- If a parameter declares both types, every row must declare its `type`.
+- An invalid `type`, or `year` without any declared type, raises an error.
+- A new parameter (`create_new` in its definition) supports only one type: `factor` (baseline 1.0) or `target` (baseline 0.0). Both together raise an error.
+- Without any scenario rows, the parameter keeps its baseline, e.g. `polymer_shares_use_inflow`.
 
 Instead of a number, `value` can name another parameter, whose values serve as endpoint at the same coordinates. E.g. a structure split can converge to a world-average split read from mrmfa. The referenced parameter must not have the dimension `h` or dimensions the extrapolated parameter lacks. If it is itself extrapolated, it is extrapolated first; circular references raise an error.
+
+**Example:** the cement ratio converges to a global target, here the (illustrative) parameter `cement_ratio_target`, by 2060. A policy can reduce the cement ratio in two different ways:
+
+*Scaling the parameter.* Use this when a measure acts on the quantity itself, independent of where it converges. Example: material efficiency in construction lowers the cement content of all new concrete and mortar by 5% by 2100, in every region, also in regions without a target. A `factor` row on `cement_ratio` itself multiplies the whole result:
+
+    parameter,models,value,extra,index,description
+    cement_ratio,cement,cement_ratio_target,"{year: 2060, type: target}",,
+    cement_ratio,cement,0.95,"{year: 2100, type: factor}",,
+
+The cement ratio follows `Target(t) · Factor(t)`. The factor also scales the part of the path that has not yet converged. After 2100 the value is 95% of the target.
+
+*Scaling the target.* Use this when a measure changes the benchmark that regions converge to. Example: best practice improves, so the global reference ratio that high-cement regions adopt by 2060 is 5% lower. Entries that do not converge to the target are not affected. A `factor` row on the referenced parameter changes only the endpoint:
+
+    parameter,models,value,extra,index,description
+    cement_ratio,cement,cement_ratio_target,"{year: 2060, type: target}",,
+    cement_ratio_target,cement,0.95,"{year: 2060, type: factor}",,
+
+`cement_ratio_target` needs its own `ExtrapolationDefinition` to take scenario rows. It is extrapolated first, and `cement_ratio` then converges to the scaled target by 2060. From 2060 on, the value is 95% of the original target, as in the first case from 2100 on. The transition differs: here the cement ratio blends directly to the scaled target, while in the first case a separate factor blend is applied on top of the target blend.
+
+Both rows of the first case declare their `type`, as required when a parameter has both types. A single row can be overridden for some coordinates, e.g. `cement_ratio,cement,0.15,"{type: target}","{Region: [CHA, IND]}",` replaces only the target value for two regions and keeps their target year and the factor layer. Further, it is possible to set different values to each `year`, as they represent distinct scenario assumptions. 
 
 ---
 

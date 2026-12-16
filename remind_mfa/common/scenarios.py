@@ -25,32 +25,90 @@ EXTRA_DTYPES = {"year": float, "type": "<U32"}
 VALID_TYPES = ("factor", "target")
 
 
-class ExtrapolationScenarioParameter(RemindMFABaseModel):
-    """Scenario values and metadata for one parameter extrapolation.
+class ExtrapolationLayer(RemindMFABaseModel):
+    """Scenario values of one extrapolation type ('target' or 'factor') of a parameter.
 
     The value array has dtype object: entries are either numbers or strings naming a
     model parameter that supplies the endpoint at the entry's coordinates. No
     arithmetic may operate on it; the extrapolator resolves it to floats first.
     """
 
-    definition: ExtrapolationDefinition
     value: fd.Parameter
-    is_set: Optional[fd.Parameter] = None
+    is_set: fd.Parameter | None = None
     """0/1 mask marking coordinates where a scenario row has set a value; distinguishes
     an explicit 0 from an untouched entry."""
-    extras: Dict[str, fd.Parameter] = Field(default_factory=dict)
+    extras: dict[str, fd.Parameter] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def init_is_set(self):
         if self.is_set is None:
-            self.is_set = fd.Parameter(name=f"{self.definition.name}_is_set", dims=self.value.dims)
+            self.is_set = fd.Parameter(name=f"{self.value.name}_is_set", dims=self.value.dims)
         return self
+
+    @classmethod
+    def empty(cls, name: str, dims: fd.DimensionSet) -> "ExtrapolationLayer":
+        """Create a layer without any values set."""
+        values = np.zeros(dims.shape, dtype=object)
+        return cls(value=fd.Parameter(name=name, dims=dims, values=values))
+
+    @property
+    def year(self) -> fd.Parameter | None:
+        """Endpoint years of the layer; None if no row of the layer sets a 'year'."""
+        return self.extras.get("year")
+
+    def set_value(self, value: float | str, index: dict[str, Any]):
+        self._set(self.value, value, index)
+        self._set(self.is_set, 1.0, index)
+
+    def set_extras(self, extras: dict[str, Any], index: dict[str, Any]):
+        for name, value in extras.items():
+            if name not in self.extras:
+                self.extras[name] = self._new_extra(name)
+            self._set(self.extras[name], value, index)
+
+    def _new_extra(self, name: str) -> fd.Parameter:
+        """Allocate the array backing an extra, with the dtype declared in EXTRA_DTYPES."""
+        dtype = EXTRA_DTYPES.get(name, float)
+        values = np.zeros(self.value.dims.shape, dtype=dtype)
+        return fd.Parameter(name=f"{self.value.name}_{name}", dims=self.value.dims, values=values)
+
+    @staticmethod
+    def _set(parameter: fd.Parameter, value: float | str, index: dict[str, Any]):
+        if index:
+            parameter[index] = value
+        else:
+            parameter[...] = value
+
+    def referenced_parameters(self) -> list[str]:
+        """Sorted unique names of model parameters referenced as endpoints in the layer values."""
+        return sorted({v for v in self.value.values.flat if isinstance(v, str)})
+
+
+class ExtrapolationScenarioRow(RemindMFABaseModel):
+    """One scenario CSV row (expanded to a single index combination) of an extrapolation."""
+
+    value: Any
+    index: dict[str, Any] = {}
+    extras: dict[str, Any] = {}
+
+
+class ExtrapolationScenarioParameter(RemindMFABaseModel):
+    """Scenario rows and metadata for one parameter extrapolation.
+
+    Rows are recorded in reading order (parent scenarios first) and resolved into one
+    `ExtrapolationLayer` per extrapolation type by `resolve_layers`. A parameter can
+    carry a 'target' layer, a 'factor' layer, or both.
+    """
+
+    definition: ExtrapolationDefinition
+    dims: fd.DimensionSet
+    rows: list[ExtrapolationScenarioRow] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_split_balancing_item(self):
         if self.definition.split_balancing_item is None:
             return self
-        split_dim = self.value.dims[self.definition.split_dimension_letter]
+        split_dim = self.dims[self.definition.split_dimension_letter]
         if self.definition.split_balancing_item not in split_dim.items:
             raise ValueError(
                 f"Unknown split_balancing_item '{self.definition.split_balancing_item}' for "
@@ -58,41 +116,16 @@ class ExtrapolationScenarioParameter(RemindMFABaseModel):
             )
         return self
 
-    def set_value(self, value: float | str, index: Dict[str, Any]):
+    def add_row(self, value: float | str, index: dict[str, Any], extras: dict[str, Any]):
+        """Record a scenario row; later rows overwrite earlier ones of the same layer."""
         if value is None:
             raise ValueError(f"Scenario row for '{self.definition.name}' has an empty value.")
         self._check_index(index)
-        self._set(self.value, value, index)
-        self._set(self.is_set, 1.0, index)
+        self.rows.append(ExtrapolationScenarioRow(value=value, index=index, extras=extras))
 
-    def set_extra(self, name: str, value: float | str, index: Dict[str, Any]):
-        self._check_index(index)
-        if name not in self.extras:
-            self.extras[name] = self._new_extra(name)
-        self._set(self.extras[name], value, index)
-
-    def _new_extra(self, name: str) -> fd.Parameter:
-        """Allocate the array backing an extra, with the dtype declared in EXTRA_DTYPES."""
-        dtype = EXTRA_DTYPES.get(name, float)
-        values = np.zeros(self.value.dims.shape, dtype=dtype)
-        return fd.Parameter(
-            name=f"{self.definition.name}_{name}", dims=self.value.dims, values=values
-        )
-
-    def set_extras(self, extras: Dict[str, Any], index: Dict[str, Any]):
-        for name, value in extras.items():
-            self.set_extra(name, value, index)
-
-    @staticmethod
-    def _set(parameter: fd.Parameter, value: float | str, index: Dict[str, Any]):
-        if index:
-            parameter[index] = value
-        else:
-            parameter[...] = value
-
-    def _check_index(self, index: Dict[str, Any]):
+    def _check_index(self, index: dict[str, Any]):
         """Check that index keys are valid dimension names and index values are valid items."""
-        valid_names = set(self.value.dims.names)
+        valid_names = set(self.dims.names)
         invalid = [name for name in index if name not in valid_names]
         if invalid:
             raise ValueError(
@@ -100,45 +133,70 @@ class ExtrapolationScenarioParameter(RemindMFABaseModel):
                 f"which are not among its scenario dimensions {sorted(valid_names)}."
             )
         for dim_name, item in index.items():
-            dim = self.value.dims[dim_name]
+            dim = self.dims[dim_name]
             if item not in dim.items:
                 raise ValueError(
                     f"Scenario row for '{self.definition.name}': '{item}' is not a valid "
                     f"item of dimension '{dim_name}'. Valid items: {dim.items}."
                 )
 
-    def referenced_parameters(self) -> list:
-        """Sorted unique names of model parameters referenced as endpoints in the scenario values."""
-        return sorted({v for v in self.value.values.flat if isinstance(v, str)})
+    def referenced_parameters(self) -> list[str]:
+        """Sorted unique names of model parameters referenced as endpoints in any layer."""
+        layers = self.resolve_layers().values()
+        return sorted({ref for layer in layers for ref in layer.referenced_parameters()})
 
-    def resolve_type(self) -> str:
-        """Single extrapolation type of the parameter, declared via 'type' in 'extra'.
+    def resolve_layers(self) -> dict[str | None, ExtrapolationLayer]:
+        """Resolve the rows into one layer per extrapolation type, declared via 'type' in 'extra'.
 
-        Rows without 'type' in 'extra' use the type declared by the other rows, so one
-        declaration (e.g. in the base scenario) suffices. Mixed types are not
-        supported: raises unless exactly one valid type is declared.
+        Within a layer, later rows overwrite earlier ones at the same coordinates (value
+        and each extra separately). If the parameter declares a single type, rows without
+        'type' in 'extra' follow it, so one declaration (e.g. in the base scenario)
+        suffices. If it declares both types, every row must declare its type explicitly.
+        Rows of a parameter without any declared type form a layer of type None, which
+        is only allowed if no row sets a 'year' (the rows then have no effect).
+
+        Returns:
+            Layers keyed by their extrapolation type.
+
+        Raises:
+            ValueError: If a type is invalid, rows lack a type although both types are
+                declared, or a 'year' is set without any declared type.
         """
         name = self.definition.name
-        type_extra = self.extras.get("type")
-        declared = type_extra.values[self.is_set.values > 0] if type_extra is not None else []
-        types = {str(t) for t in declared if t}
-        if not types:
+        declared = {str(row.extras["type"]) for row in self.rows if row.extras.get("type")}
+        invalid = sorted(declared - set(VALID_TYPES))
+        if invalid:
+            raise ValueError(
+                f"'{name}' declares invalid extrapolation type(s) {invalid}. "
+                f"Valid types: {VALID_TYPES}."
+            )
+        untyped_rows = [row for row in self.rows if not row.extras.get("type")]
+        if len(declared) > 1 and untyped_rows:
+            indices = ", ".join(str(row.index) for row in untyped_rows[:10])
+            raise ValueError(
+                f"'{name}' declares several extrapolation types {sorted(declared)}, so each "
+                f"scenario row must declare its 'type' in 'extra'. {len(untyped_rows)} row(s) "
+                f"lack it, at index {indices}."
+            )
+        default_type = next(iter(declared)) if len(declared) == 1 else None
+
+        layers: dict[str | None, ExtrapolationLayer] = {}
+        for row in self.rows:
+            row_type = str(row.extras["type"]) if row.extras.get("type") else default_type
+            if row_type not in layers:
+                layers[row_type] = ExtrapolationLayer.empty(name, self.dims)
+            layer = layers[row_type]
+            layer.set_value(row.value, row.index)
+            extras = {key: extra for key, extra in row.extras.items() if key != "type"}
+            layer.set_extras(extras, row.index)
+
+        untyped_layer = layers.get(None)
+        if untyped_layer is not None and untyped_layer.year is not None:
             raise ValueError(
                 f"'{name}' has no extrapolation type. Declare it with 'type' in the 'extra' "
                 f"column in the scenario CSV; valid types: {VALID_TYPES}."
             )
-        if len(types) > 1:
-            raise ValueError(
-                f"'{name}' declares mixed extrapolation types {sorted(types)}; "
-                "only one type per parameter is supported."
-            )
-        (ext_type,) = types
-        if ext_type not in VALID_TYPES:
-            raise ValueError(
-                f"'{name}' declares an invalid extrapolation type '{ext_type}'. "
-                f"Valid types: {VALID_TYPES}."
-            )
-        return ext_type
+        return layers
 
 
 class ScenarioReader(RemindMFABaseModel):
@@ -168,12 +226,8 @@ class ScenarioReader(RemindMFABaseModel):
         for param_def in self.parameter_definitions:
             name = param_def.name
             if isinstance(param_def, ExtrapolationDefinition):
-                dims = self.dims[param_def.dim_letters]
-                # object dtype: entries hold numbers or names of endpoint parameters
-                values = np.zeros(dims.shape, dtype=object)
                 self._parameters[name] = ExtrapolationScenarioParameter(
-                    definition=param_def,
-                    value=fd.Parameter(name=name, dims=dims, values=values),
+                    definition=param_def, dims=self.dims[param_def.dim_letters]
                 )
             elif isinstance(param_def, RemindMFAParameterDefinition):
                 dims = self.dims[param_def.dim_letters]
@@ -386,8 +440,7 @@ class ScenarioDataPoint(RemindMFABaseModel):
     def apply(self, parameters: dict):
         parameter = parameters.get(self.parameter)
         if isinstance(parameter, ExtrapolationScenarioParameter):
-            parameter.set_value(self.value, self.index)
-            parameter.set_extras(self.extra, self.index)
+            parameter.add_row(self.value, self.index, self.extra)
             return
 
         self.apply_single(parameters, self.parameter, self.value)
