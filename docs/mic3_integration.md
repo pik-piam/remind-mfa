@@ -135,8 +135,8 @@ scrap or indirect trade) can be added with `trade.data_markets`.
 
 ATLAS describes the steel supply of each region by supply cost curves, which are fitted to the
 plant-level costs of Steel-IQ. For the European steel supply, these curves can be shifted by the
-production costs of the FORECAST-Sites industry model. So far, this is only implemented for steel, 
-but will be extended to plastics soon. 
+production costs of the FORECAST-Sites industry model. So far, this is only implemented for steel,
+but will be extended to plastics soon.
 
 FORECAST-Sites reports, per European country and scenario (`1` = baseline, `2` = policy):
 
