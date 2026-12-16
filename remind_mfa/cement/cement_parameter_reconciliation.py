@@ -736,11 +736,8 @@ class CementParameterReconciliation:
 
     def calc_variances(self, prm_names: set[str]) -> dict[str, np.ndarray]:
         """Flattened variances σ_p,k² of the log-corrections of the given parameters, over
-        `prms_adj_dims[p]`.
-
-        Raises:
-            ValueError: If `uncertainty_estimates` has no entry for one of the parameters, or
-                has an entry whose key is not a parameter.
+        `prms_adj_dims[p]`. A ValueError is raised if `uncertainty_estimates` has no entry for
+        one of the parameters, or has an entry whose key is not a parameter.
         """
         estimates = self.uncertainty_estimates()
         unknown = estimates.keys() - self.input_prms.keys()
