@@ -110,7 +110,7 @@ The cement ratio follows `Target(t) · Factor(t)`. The factor also scales the pa
 
 `cement_ratio_target` needs its own `ExtrapolationDefinition` to take scenario rows. It is extrapolated first, and `cement_ratio` then converges to the scaled target by 2060. From 2060 on, the value is 95% of the original target, as in the first case from 2100 on. The transition differs: here the cement ratio blends directly to the scaled target, while in the first case a separate factor blend is applied on top of the target blend.
 
-Both rows of the first case declare their `type`, as required when a parameter has both types. A single row can be overridden for some coordinates, e.g. `cement_ratio,cement,0.15,"{type: target}","{Region: [CHA, IND]}",` replaces only the target value for two regions and keeps their target year and the factor layer. Further, it is possible to set different values to each `year`, as they represent distinct scenario assumptions. 
+Both rows of the first case declare their `type`, as required when a parameter has both types. A single row can be overridden for some coordinates, e.g. `cement_ratio,cement,0.15,"{type: target}","{Region: [CHA, IND]}",` replaces only the target value for two regions and keeps their target year and the factor layer. Further, it is possible to set different values to each `year`, as they represent distinct scenario assumptions.
 
 ---
 

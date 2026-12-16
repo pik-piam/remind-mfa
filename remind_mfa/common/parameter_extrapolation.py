@@ -128,9 +128,7 @@ class ParameterExtrapolation:
         return self.historical_time.items[-1]
 
     @staticmethod
-    def _specified_mask(
-        layer: ExtrapolationLayer | None, dims: fd.DimensionSet
-    ) -> fd.FlodymArray:
+    def _specified_mask(layer: ExtrapolationLayer | None, dims: fd.DimensionSet) -> fd.FlodymArray:
         """1.0 where the layer sets a target/factor year (> 0), 0.0 elsewhere.
 
         Without a layer or without years in it, returns zeros on ``dims``.
