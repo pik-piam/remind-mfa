@@ -15,6 +15,20 @@ nav:
   - REMIND-MFA in TRANSIENCE:
       - Context: transience_context.md
       - Integration in MIC3: mic3_integration.md
+  - ATLAS trade model:
+      - Overview: atlas/trade/index.md
+      - User guide: atlas/trade/user_guide.md
+      - Model documentation: atlas/trade/model_documentation.md
+      - Visualization CLI: atlas/trade/viz_cli_guide.md
+      - Calibration Price Basis: atlas/trade/calibration_price_basis.md
+  - ATLAS data pipeline:
+      - Overview: atlas/pipeline/index.md
+      - Installation: atlas/pipeline/installation.md
+      - Data sources: atlas/pipeline/data_sources.md
+      - Snakemake workflow: atlas/pipeline/workflow.md
+      - Code structure: atlas/pipeline/code_structure.md
+      - Data structure: atlas/pipeline/data_structure.md
+      - Outputs: atlas/pipeline/outputs.md
 theme: readthedocs
 plugins:
   - search
@@ -24,7 +38,23 @@ plugins:
       csl_file: "docs/apa.csl"
 markdown_extensions:
   - footnotes
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
 extra_css:
   - 'css/custom.css'
 extra_javascript:
   - 'js/add_table_class.js'
+  - 'js/mathjax.js'
+  - 'https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js'
+  - 'https://unpkg.com/mermaid@11/dist/mermaid.min.js'
+  - 'js/mermaid_init.js'
