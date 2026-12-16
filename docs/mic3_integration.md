@@ -59,6 +59,8 @@ selects both. To run with the alignment:
 
 Trade is normally extrapolated from historic trade (`TradeExtrapolator`). Alternatively, it can be
 calculated by the ATLAS trade model, which needs the material demand of REMIND-MFA as input.
+See the [ATLAS trade model](atlas/trade/index.md) and [ATLAS data pipeline](atlas/pipeline/index.md)
+documentation for details.
 
 Make sure you have `pixi` installed (e.g., `curl -fsSL https://pixi.sh/install.sh | sh`).
 
@@ -128,3 +130,95 @@ A few more details on the coupling:
 
 By default, only the primary market of each material is read from data. Other markets (e.g. steel
 scrap or indirect trade) can be added with `trade.data_markets`.
+
+## Steel supply cost curves from FORECAST-Sites
+
+ATLAS describes the steel supply of each region by supply cost curves, which are fitted to the
+plant-level costs of Steel-IQ. For the European steel supply, these curves can be shifted by the
+production costs of the FORECAST-Sites industry model. So far, this is only implemented for steel, 
+but will be extended to plastics soon. 
+
+FORECAST-Sites reports, per European country and scenario (`1` = baseline, `2` = policy):
+
+- the production cost (EUR/t) of `Raw steel` (BF-BOF, DRI-NG-EAF and their CCS variants) and of
+  `Secondary steel` (scrap-based EAF),
+- the production (Mt/year) per route.
+
+The ATLAS data pipeline reads both from
+`ATLAS_Trade_data_pipeline/data/raw_data/MIC3/<input_set>/` (`steel_production_cost.xlsx`,
+`steel_production.xlsx`) and processes them in two steps:
+
+1. `A_12a` sums the route volumes into the two product groups and computes the
+   production-weighted cost of each group and of the total, per country and for the REMIND region
+   `EUR`:
+
+    ```
+    cost_total = sum_g(cost_g * production_g) / sum_g(production_g)
+    ```
+
+    The FORECAST-Sites costs are partial (e.g. the cost of scrap is not included), so their
+    absolute level is not comparable with the full costs of Steel-IQ. Only their change over time
+    is used. With the anchor year `a` = 2025 (matched to the Steel-IQ base curve of 2026), the
+    additive shift of a scenario track in year `t` is `cost_scen(t) - cost_baseline(a)`
+
+2. `A_11d` adds `delta(t)` to the cost of every Steel-IQ plant in the shifted regions (`EUR`; in
+   the ATLAS region set this includes the GBR plants in `NEU`). The shift is parallel: all plants
+   get the same shift, so their order on the curve does not change. The shifted curve is refitted
+   with the functional form of the unshifted curve of the same region and year
+   (`keep_base_fit_model`), so the tracks differ only by the shift. The cost of each Steel-IQ route
+   group is shifted by one FORECAST-Sites cost:
+
+    | Steel-IQ route group | FORECAST-Sites cost |
+    |----------------------|---------------------|
+    | `combined`           | total               |
+    | `fossil_unabated`    | raw steel           |
+    | `scrap_eaf`          | secondary steel     |
+
+    The CO2 intensities of the plants are not changed.
+
+Each track becomes a supply curve scenario of ATLAS, named `steel_iq-<track>`. Available from the
+MIC3 demonstration run are currently:
+
+| Track                 | FORECAST-Sites scenario | Meaning                                      |
+|-----------------------|-------------------------| ----------------------------------------------|
+| `mic3_baseline`       | baseline                | cost change of the baseline from 2025 on     |
+| `mic3_policy`         | policy                  | cost change of the policy scenario from 2025 on |
+
+The FORECAST-Sites costs include its route switches (e.g. to CCS or DRI in the policy scenario),
+so they describe the cost change of the European steel supply as a whole. The tracks are therefore
+meant for ATLAS runs in which the shifted fossil curve serves all steel demand, i.e. with the
+share mode `single-fossil`.
+
+The settings are in the `mic3:` section of `ATLAS_Trade_data_pipeline/config.yaml` (input set,
+scenario labels, anchor year, regions, tracks). With `enabled: false`, the pipeline runs without
+the FORECAST-Sites files and builds no `mic3_*` tracks.
+
+### Selecting the FORECAST-Sites scenario in the coupling
+
+The supply curve scenario is set with `--grey-supply-source` of `couple` or `future`:
+
+| Option value             | Supply curves                                    |
+|--------------------------|--------------------------------------------------|
+| `steel_iq-mic3_baseline` | shifted by the FORECAST-Sites baseline (default) |
+| `steel_iq-mic3_policy`   | shifted by the FORECAST-Sites policy scenario    |
+| `steel_iq`               | Steel-IQ curves without shift                    |
+
+For example:
+
+```bash
+uv run atlas.py couple --model steel --grey-supply-source steel_iq-mic3_policy
+```
+
+or, for the ATLAS step only:
+
+```bash
+uv run atlas.py future --model steel --share-mode single-fossil --grey-supply-source steel_iq-mic3_policy
+uv run atlas.py copy-trade --model steel
+```
+
+`couple` uses `--share-mode single-fossil` by default and adds the grey-supply source to the run
+folder name of both MFA stages. The track `mic3_policy_notrend` is built by the pipeline but is not
+an option of `atlas.py`; it can be selected with `--grey-supply-source steel_iq-mic3_policy_notrend`
+of `ATLAS-Trade/run/run_future_scenarios.py`. `copy-trade` reads the latest ATLAS output of the
+variant, which does not depend on the grey-supply source, so run `copy-trade` directly after
+`future` of the wanted source.
