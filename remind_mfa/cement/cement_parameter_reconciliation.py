@@ -777,7 +777,7 @@ class CementParameterReconciliation:
             cement_loss_rate=FactorRange(5.0), # high uncertainty but low impact
             cement_ratio=ValueBounds(0.1, 0.15), # range as reported in ODYM 2.4 3_MC_CementContentConcrete_V1.0
             construction_material_split=ShareBounds(0.70, 0.85), # estimate for concrete share
-            end_use_split=RatioFactor(2.0), # high uncertainty, high impact
+            end_use_split=RatioFactor(2.2), # high uncertainty, high impact
             lifetime_mean=FactorRange(1.3), # medium uncertainty, medium impact
             lifetime_rel_std=LogStd(0.0), # fixed
         )
