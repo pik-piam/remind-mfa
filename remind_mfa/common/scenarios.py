@@ -157,10 +157,6 @@ class ExtrapolationScenarioParameter(RemindMFABaseModel):
 
         Returns:
             Layers keyed by their extrapolation type.
-
-        Raises:
-            ValueError: If a type is invalid, rows lack a type although both types are
-                declared, or a 'year' is set without any declared type.
         """
         name = self.definition.name
         declared = {str(row.extras["type"]) for row in self.rows if row.extras.get("type")}
