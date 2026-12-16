@@ -49,9 +49,7 @@ def test_target_blends_regional_values_with_weighted_global_mean():
 
     # weighted mean of the last historical year: (1 * [0.2, 0.8] + 3 * [0.6, 0.4]) / 4
     global_mean = np.array([0.5, 0.5])
-    expected = np.array(
-        [[0.2, 0.8], global_mean, 0.5 * global_mean + 0.5 * np.array([0.9, 0.1])]
-    )
+    expected = np.array([[0.2, 0.8], global_mean, 0.5 * global_mean + 0.5 * np.array([0.9, 0.1])])
     assert target.dims.letters == ("r", "s")
     np.testing.assert_allclose(target.values, expected)
     # splits still sum to one, as the weights do not depend on the split dimension
