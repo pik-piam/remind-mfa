@@ -4,6 +4,8 @@ One configuration layer may contain an array of `[[batch_matrix]]` tables. Each 
 configuration keys, in the merged structure without `base`/model sections, to lists of values,
 and defines the Cartesian product of these values as runs. The key `model` selects the
 models. Without matrices, a batch consists of one run per selected model.
+
+Every run is then repeated for each scenario in its `model_switches.scenarios`.
 """
 
 import itertools
@@ -15,13 +17,15 @@ from typing import Any
 
 from remind_mfa.common.config_loader import MATRIX_SECTION, ConfigStack
 from remind_mfa.common.helpers import ModelNames, init_model
+from remind_mfa.common.scenarios import ALL_SCENARIOS, list_runnable_scenarios
 
 type ConfigPath = tuple[str, ...]
-"""Path of keys to a value in the merged configuration, e.g. ("model_switches", "scenario")."""
+"""Path of keys to a value in the merged configuration, e.g. ("input", "region_mapping")."""
 
 MODEL_PATH: ConfigPath = ("model",)
+SCENARIOS_PATH: ConfigPath = ("model_switches", "scenarios")
 NAMED_PATHS: frozenset[ConfigPath] = frozenset(
-    {MODEL_PATH, ("model_switches", "scenario"), ("input", "region_mapping")}
+    {MODEL_PATH, SCENARIOS_PATH, ("input", "region_mapping")}
 )
 """Paths whose values are already part of the run folder name."""
 
@@ -58,7 +62,9 @@ class BatchMatrix:
     def from_dict(cls, table: dict, name: str = MATRIX_SECTION) -> "BatchMatrix":
         """Create a matrix from a `[[batch_matrix]]` table.
 
-        Every leaf of the table must be a non-empty list of values.
+        Every leaf of the table must be a non-empty list of values. The scenarios
+        (`model_switches.scenarios`) are not part of the product: every run of the matrix gets
+        the whole list, and the batch then repeats the run for each scenario.
 
         Args:
             table: The parsed table.
@@ -77,6 +83,8 @@ class BatchMatrix:
                     )
                 elif not value:
                     raise ValueError(f"{name}.{'.'.join(path)} must not be empty.")
+                elif path == SCENARIOS_PATH:
+                    values[path] = [value]
                 else:
                     values[path] = value
 
@@ -127,11 +135,17 @@ class BatchRun:
     """Values set by the matrix (empty for runs without matrices)."""
 
     @property
+    def scenario(self) -> str:
+        return self.config["model_switches"]["scenarios"][0]
+
+    @property
     def description(self) -> str:
         values = ", ".join(
-            f"{'.'.join(path)}={value}" for path, value in self.matrix_values.items()
+            f"{'.'.join(path)}={value}"
+            for path, value in self.matrix_values.items()
+            if path != SCENARIOS_PATH
         )
-        return f"{self.model.value}" + (f" ({values})" if values else "")
+        return f"{self.model.value} {self.scenario}" + (f" ({values})" if values else "")
 
     @property
     def folder_key(self) -> tuple:
@@ -140,7 +154,7 @@ class BatchRun:
         return (
             export.get("prefix"),
             self.model.value,
-            self.config["model_switches"]["scenario"],
+            self.scenario,
             self.config["input"]["region_mapping"],
             export.get("run_suffix"),
         )
@@ -161,19 +175,33 @@ class Batch:
         return any(MODEL_PATH[0] not in matrix for matrix in matrices)
 
     @classmethod
-    def from_stack(cls, stack: ConfigStack, models: list[ModelNames] | None) -> "Batch":
+    def from_stack(
+        cls,
+        stack: ConfigStack,
+        models: list[ModelNames] | None,
+        overrides: dict | None = None,
+    ) -> "Batch":
         """Create and validate all runs of a configuration stack.
 
         Args:
             stack: Configuration layers, at most one of which contains matrices.
             models: Selected models (see `BatchMatrix.combinations`). Required if the stack does
                 not contain matrices. None means no restriction.
+            overrides: Values in the structure of the final configuration, e.g. from command-line
+                options, that take precedence over the layers and the matrices in every run.
         """
+        overrides = overrides or {}
         raw_matrices = stack.batch_matrices
         if raw_matrices is None:
             if models is None:
                 raise ValueError("Select models with --model.")
-            return cls([BatchRun(model, stack.resolve(model), {}) for model in models])
+            runs = [
+                BatchRun(model, stack.resolve(model, overrides, _single_scenario(scenario)), {})
+                for model in models
+                for scenario in _scenarios(stack.resolve(model, overrides))
+            ]
+            cls._check_unique_folders(runs)
+            return cls(runs)
 
         matrices = [
             BatchMatrix.from_dict(matrix, name=f"{MATRIX_SECTION}[{index}]")
@@ -184,15 +212,27 @@ class Batch:
         ]
         if not combinations:
             raise ValueError("The selected models do not leave any run of the batch.")
-        # first pass: effective configurations, from which the varied values are determined
-        configs = [stack.resolve(model, _nested_dict(values)) for model, values in combinations]
+        # first pass: effective configurations, from which the scenarios and the varied values
+        # are determined
+        configs = [
+            stack.resolve(model, _nested_dict(values), overrides) for model, values in combinations
+        ]
         suffixes = _folder_suffixes([values for _, values in combinations], configs)
-        # second pass: bundle the export and name the run folders
+        # second pass: one run per scenario, with bundled export and named run folders
         runs = [
             BatchRun(
-                model, stack.resolve(model, _nested_dict(values), _batch_export(suffix)), values
+                model,
+                stack.resolve(
+                    model,
+                    _nested_dict(values),
+                    _batch_export(suffix),
+                    overrides,
+                    _single_scenario(scenario),
+                ),
+                values,
             )
-            for (model, values), suffix in zip(combinations, suffixes)
+            for (model, values), config, suffix in zip(combinations, configs, suffixes)
+            for scenario in _scenarios(config)
         ]
         cls._check_unique_folders(runs)
         return cls(runs)
@@ -220,6 +260,19 @@ class Batch:
             logging.info("Export completed.")
             model.visualize()
             logging.info("Visualization completed.")
+
+
+def _scenarios(config: dict) -> list[str]:
+    """Scenarios to run for a configuration, with `ALL_SCENARIOS` expanded and duplicates removed."""
+    scenarios = config["model_switches"]["scenarios"]
+    if ALL_SCENARIOS in scenarios:
+        scenarios = list_runnable_scenarios(config["input"]["scenarios_path"])
+    return list(dict.fromkeys(scenarios))
+
+
+def _single_scenario(scenario: str) -> dict:
+    """Override that restricts a run to one scenario."""
+    return {"model_switches": {"scenarios": [scenario]}}
 
 
 def _batch_export(run_suffix: str | None) -> dict:

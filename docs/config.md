@@ -52,12 +52,12 @@ For example, a file `config/ssp_regions.toml`:
 
 [[batch_matrix]]
 model = ["steel", "cement", "plastics"]
-model_switches.scenario = ["SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
+model_switches.scenarios = ["SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
 input.region_mapping = ["h12"]
 
 [[batch_matrix]]
 model = ["steel", "cement", "plastics"]
-model_switches.scenario = ["SSP2"]
+model_switches.scenarios = ["SSP2"]
 input.region_mapping = ["iso249"]
 ```
 
@@ -73,6 +73,9 @@ Rules:
 - At most one of the given configuration files may contain `[[batch_matrix]]` tables.
 - Values that are lists themselves are given as a list of lists, e.g.
   `visualization.sankey.plotter_args.exclude_processes = [["sysenv"], []]`.
+- `model_switches.scenarios` is not part of the product: every run of a matrix runs all listed
+  scenarios, one after another, as it does outside of matrices.
+- `--scenario` and `--bundle-export/--no-bundle-export` override the matrices too.
 - `--model` restricts the matrices to the given model. Matrices without a `model` key run the
   models given with `--model` (prompted for if missing).
 
@@ -96,7 +99,7 @@ The following table lists the settings common to all models with their types, de
 
 ## Scenario configuration
 
-The folder `config/scenarios` contains the scenario definitions. The scenario framework allows simple variation of input parameters. A set of scenario parameters is defined for all models in `common_definition.py` and for each model in `<model>_definition.py`. Their values are set in one CSV file per scenario, e.g. `SSP2.csv`. The scenario is selected with the configuration key `model_switches.scenario`. A scenario parameter only affects the future; anything that influences the historical years is a model assumption.
+The folder `config/scenarios` contains the scenario definitions. The scenario framework allows simple variation of input parameters. A set of scenario parameters is defined for all models in `common_definition.py` and for each model in `<model>_definition.py`. Their values are set in one CSV file per scenario, e.g. `SSP2.csv`. The scenarios are selected with the configuration key `model_switches.scenarios` or the `--scenario` option; each of them runs in its own model run. A scenario parameter only affects the future; anything that influences the historical years is a model assumption.
 
 Scenarios inherit from each other, as defined in `inheritance.csv`: all SSP scenarios inherit from `BASE`, which holds the default values and is not run directly, while the circular economy scenarios `SSP1_CE` and `SSP2_CE` inherit from `SSP1` and `SSP2`, respectively. A scenario file therefore only contains the parameters that differ from its parent. For example, `SSP1_CE` applies `BASE.csv`, then `SSP1.csv`, then `SSP1_CE.csv`.
 

@@ -66,11 +66,17 @@ Here, `local` stands for a configuration file `config/local.toml` that you creat
 See the
 [configuration documentation](docs/config.md) for the file layout and merge rules.
 
-To run several configurations at once, e.g. all SSP scenarios, add `[[batch_matrix]]` tables to
+To run several configurations at once, e.g. several region mappings, add `[[batch_matrix]]` tables to
 a configuration file; see the
 [batch run documentation](docs/config.md#batch-runs).
 
 You can also simply run `remind_mfa` without arguments, in which case you will be prompted to select a configuration and a material.
+
+By default, each model runs the scenarios listed in `model_switches.scenarios` of the configuration.
+Use `--scenario` to run other scenarios instead: repeat it to run several scenarios, or pass `all`
+to run every scenario that has a parent in `config/scenarios/inheritance.csv`. Every selected model then runs once per scenario. Add
+`--bundle-export` to group the exports of all runs in one `<prefix>_batch` folder (or `--no-bundle-export` to keep
+one folder per run).
 
 ## Input data
 

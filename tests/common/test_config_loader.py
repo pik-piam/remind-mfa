@@ -59,15 +59,15 @@ def test_missing_input_path_is_rejected(tmp_path: Path):
 def test_model_overrides_all_base_layers(tmp_path):
     copy_default_config(tmp_path)
     (tmp_path / "first.toml").write_text(
-        '[steel.model_switches]\nscenario = "model-first"\n', encoding="utf-8"
+        '[steel.model_switches]\nscenarios = ["model-first"]\n', encoding="utf-8"
     )
     (tmp_path / "second.toml").write_text(
-        '[base.model_switches]\nscenario = "base-second"\n', encoding="utf-8"
+        '[base.model_switches]\nscenarios = ["base-second"]\n', encoding="utf-8"
     )
 
     config = load_config(["default", "first", "second"], ModelNames.STEEL, config_dir=tmp_path)
 
-    assert config["model_switches"]["scenario"] == "model-first"
+    assert config["model_switches"]["scenarios"] == ["model-first"]
 
 
 def test_later_layers_merge_mappings_and_replace_arrays(tmp_path):
@@ -127,24 +127,24 @@ def test_unknown_nested_field_is_rejected(tmp_path):
 def test_overrides_take_precedence_over_model_sections(tmp_path):
     copy_default_config(tmp_path)
     (tmp_path / "model.toml").write_text(
-        '[steel.model_switches]\nscenario = "model-value"\n', encoding="utf-8"
+        '[steel.model_switches]\nscenarios = ["model-value"]\n', encoding="utf-8"
     )
 
     config = ConfigStack.load(["default", "model"], tmp_path).resolve(
-        ModelNames.STEEL, {"model_switches": {"scenario": "override"}}
+        ModelNames.STEEL, {"model_switches": {"scenarios": ["override"]}}
     )
 
-    assert config["model_switches"]["scenario"] == "override"
+    assert config["model_switches"]["scenarios"] == ["override"]
 
 
 def test_later_overrides_take_precedence():
     config = ConfigStack.load(["default"]).resolve(
         ModelNames.STEEL,
-        {"model_switches": {"scenario": "first"}},
-        {"model_switches": {"scenario": "second"}},
+        {"model_switches": {"scenarios": ["first"]}},
+        {"model_switches": {"scenarios": ["second"]}},
     )
 
-    assert config["model_switches"]["scenario"] == "second"
+    assert config["model_switches"]["scenarios"] == ["second"]
 
 
 def test_path_overrides_are_resolved():
@@ -161,7 +161,7 @@ def test_unknown_override_is_rejected():
 def test_sections_are_ordered_base_then_model(tmp_path):
     copy_default_config(tmp_path)
     (tmp_path / "extra.toml").write_text(
-        '[steel.model_switches]\nscenario = "x"\n', encoding="utf-8"
+        '[steel.model_switches]\nscenarios = ["x"]\n', encoding="utf-8"
     )
 
     stack = ConfigStack.load(["default", "extra"], tmp_path)
@@ -169,7 +169,7 @@ def test_sections_are_ordered_base_then_model(tmp_path):
 
     assert len(sections) == 4
     assert sections[0] is stack.layers[0].section("base")
-    assert sections[3] == {"model_switches": {"scenario": "x"}}
+    assert sections[3] == {"model_switches": {"scenarios": ["x"]}}
 
 
 def test_matrix_is_not_part_of_the_config(tmp_path):

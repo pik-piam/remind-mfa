@@ -62,7 +62,7 @@ def make_run(
         scenario: Scenario of the run.
     """
     config = mrindustry_config(model)
-    config["model_switches"]["scenario"] = scenario
+    config["model_switches"]["scenarios"] = [scenario]
     config["export"] |= {"path": str(export_path), "pickle": {"do_export": False}}
     cfg = get_model_class(model).ConfigCls(**config)
     exporter = Exporter(cfg=cfg.export, display_names=CommonDisplayNames())
