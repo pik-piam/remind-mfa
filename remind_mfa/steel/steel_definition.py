@@ -25,11 +25,15 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
     if historical:
         processes = [
             "sysenv",
+            "steel_production_ore_based",
+            "steel_production_scrap_based",
             "forming",
             "steel_market",
             "manufactured_products_market",
             "manufacturing",
             "use",
+            "scrap_market",
+            "scrap_pool",
         ]
     else:
         processes = [
@@ -57,18 +61,30 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
     # fmt: off
     if historical:
         flows = [
-            fd.FlowDefinition(from_process="sysenv", to_process="forming", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="sysenv", to_process="steel_production_ore_based", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="steel_production_ore_based", to_process="forming", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="steel_production_ore_based", to_process="sysenv", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="scrap_pool", to_process="steel_production_scrap_based", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="steel_production_scrap_based", to_process="forming", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="steel_production_scrap_based", to_process="sysenv", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="forming", to_process="steel_market", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="forming", to_process="scrap_pool", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="forming", to_process="sysenv", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="steel_market", to_process="manufacturing", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="steel_market", to_process="sysenv", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="sysenv", to_process="steel_market", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="manufacturing", to_process="manufactured_products_market", dim_letters=("h", "r", "u")),
+            fd.FlowDefinition(from_process="manufacturing", to_process="scrap_pool", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="manufacturing", to_process="sysenv", dim_letters=("h", "r")),
             fd.FlowDefinition(from_process="manufactured_products_market", to_process="sysenv", dim_letters=("h", "r", "u")),
             fd.FlowDefinition(from_process="sysenv", to_process="manufactured_products_market", dim_letters=("h", "r", "u")),
             fd.FlowDefinition(from_process="manufactured_products_market", to_process="use", dim_letters=("h", "r", "u")),
+            fd.FlowDefinition(from_process="use", to_process="scrap_market", dim_letters=("h", "r", "u")),
             fd.FlowDefinition(from_process="use", to_process="sysenv", dim_letters=("h", "r", "u")),
+            fd.FlowDefinition(from_process="scrap_market", to_process="scrap_pool", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="scrap_market", to_process="sysenv", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="sysenv", to_process="scrap_market", dim_letters=("h", "r")),
+            fd.FlowDefinition(from_process="scrap_pool", to_process="sysenv", dim_letters=("h", "r")),
         ]
     else:
         flows = [
@@ -159,7 +175,7 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
         ),
         RemindMFAParameterDefinition(
             name="recovery_rate", dim_letters=("u",),
-            description="Combined collection and recovery rate at end-of-life - share of all end-of life material that is recycled"
+            description="Combined collection and recovery rate at end-of-life - share of end-of-life material (not hibernating or reused) that is recycled"
         ),
         RemindMFAParameterDefinition(
             name="population", dim_letters=("t", "r", "S"),
@@ -207,11 +223,11 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
         ),
         RemindMFAParameterDefinition(
             name="scrap_consumption", dim_letters=("h", "r"),
-            description="Historical scrap consumption",
+            description="Historical scrap consumption, data gaps filled by backcasting and forecasting assumptions",
         ),
         RemindMFAParameterDefinition(
             name="scrap_consumption_no_assumptions", dim_letters=("h", "r"),
-            description="Historical scrap consumption",
+            description="Historical scrap consumption, data gaps only linearly interpolated",
         ),
         # WSA
         RemindMFAParameterDefinition(
@@ -292,14 +308,15 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
 
 
 scenario_parameters = [
-    RemindMFAParameterDefinition(
+    ExtrapolationDefinition(
         name="max_scrap_share",
         dim_letters=("r",),
-        description="Maximum share of scrap in the metallic input to steel production",
+        description=("Maximum share of scrap in the metallic input to steel production."),
     ),
     ExtrapolationDefinition(
         name="reuse_share",
         dim_letters=("r", "u"),
         create_new=True,
+        description="Share of end-of-life products that is reused.",
     ),
 ]
