@@ -5,10 +5,10 @@ from typing import Literal
 
 import flodym as fd
 import pandas as pd
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 
 from remind_mfa.common.data_extrapolations import Extrapolation
-from remind_mfa.common.helpers import ModelNames, RemindMFABaseModel
+from remind_mfa.common.helpers import ExportPrefixTemplate, ModelNames, RemindMFABaseModel
 
 
 def choose_subclass_by_name(name: str, parent: type) -> type:
@@ -158,15 +158,15 @@ class ExportCfg(BaseExportCfg):
     """Path to export base folder where a subdirectory is created for each run"""
     bundle_export: bool = False
     """Whether to group all model outputs from one run into a shared <prefix>_batch folder."""
-    prefix: str | None = None
-    """Optional fixed prefix for export file and folder names. Defaults to a timestamp."""
+    prefix: str = "${date}"
+    """Prefix for export file and folder names. `${date}`, `${version}` and `${hash}` in it are replaced by the date and time of the export, the remind-mfa version and the abbreviated git commit."""
     run_suffix: str | None = None
     """Optional suffix of the run folder name. Set by batch runs to distinguish runs that share
     model, scenario and region, and by ATLAS coupling runs to separate runs with different settings."""
     csv: BaseExportCfg
     """Configuration of export to CSV files"""
     mrindustry: BaseExportCfg
-    """Configuration of export of material flows for use as REMIND inputs."""
+    """Configuration of export of results for use as REMIND inputs."""
     atlas: BaseExportCfg = BaseExportCfg(do_export=False)
     """Configuration of export of material demand (and, for steel, scrap flows) for use as input to the ATLAS trade model."""
     pickle: BaseExportCfg
@@ -179,6 +179,12 @@ class ExportCfg(BaseExportCfg):
     """Configuration of export of selected variables in IAMC nomenclature."""
     iamc_raw: IamcRawExportCfg
     """Configuration of export of all flows, stocks, trades and selected parameters in IAMC format."""
+
+    @field_validator("prefix")
+    @classmethod
+    def check_prefix(cls, prefix: str) -> str:
+        ExportPrefixTemplate(prefix).check()
+        return prefix
 
 
 class BaseVisualizationCfg(RemindMFABaseModel):

@@ -1,7 +1,9 @@
+import json
 import logging
 import os
 import pickle
 import shutil
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional, List, Literal, ClassVar
@@ -16,10 +18,11 @@ from remind_mfa.common.common_config import ExportCfg
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.docs_export import DocumentationExporter
+from remind_mfa.common.code_version import UNKNOWN, CodeVersion
 from remind_mfa.common.helpers import (
+    ExportPrefixTemplate,
     RemindMFABaseModel,
     batch_export_path,
-    export_dir_prefix,
 )
 
 if TYPE_CHECKING:
@@ -66,7 +69,14 @@ class CommonDataExporter(RemindMFABaseModel):
     display_names: CommonDisplayNames
 
     # Datasets producing a single file: placed directly in the run folder, no subfolder.
-    FLAT_DATASETS: ClassVar[set[str]] = {"pickle", "iamc_reporting", "iamc_raw", "assumptions"}
+    FLAT_DATASETS: ClassVar[set[str]] = {
+        "pickle",
+        "iamc_reporting",
+        "iamc_raw",
+        "assumptions",
+        # Several files, but the mrindustry batch folder already identifies them
+        "mrindustry",
+    }
 
     _IAMC_RAW_PARAMETERS: ClassVar[dict[str, str]] = {
         "lifetime_mean": "yr",
@@ -74,6 +84,9 @@ class CommonDataExporter(RemindMFABaseModel):
         "population": "cap",
         "gdppc": "$/cap/yr",
     }
+
+    METADATA_FILENAME: ClassVar[str] = "metadata.json"
+    PATCH_FILENAME: ClassVar[str] = "uncommitted_changes.patch"
 
     _model: Optional["CommonModel"] = PrivateAttr(default=None)
     _run_path: Optional[str] = PrivateAttr(default=None)
@@ -89,6 +102,7 @@ class CommonDataExporter(RemindMFABaseModel):
 
     def export_common(self):
         mfa = self._model.future_mfa
+        self.write_metadata()
         if self.cfg.pickle.do_export:
             pickle.dump(self._model, open(self.export_path("pickle", "model.pickle"), "wb"))
         if self.cfg.csv.do_export:
@@ -475,8 +489,38 @@ class CommonDataExporter(RemindMFABaseModel):
         Override in subclasses."""
         raise NotImplementedError("Subclasses must implement get_atlas_variables method")
 
+    def write_metadata(self):
+        """Write the code version and input data revision of the export.
+
+        If tracked files have uncommitted changes, they are written next to it as a patch to the
+        commit.
+        A bundled export writes both into the folder that holds its run folders, other exports
+        write them into the run folder.
+        """
+        code_version = CodeVersion.detect()
+        metadata = {
+            "remind_mfa_version": code_version.remind_mfa_version,
+            "git_sha": code_version.git_sha or UNKNOWN,
+            "git_dirty": code_version.git_dirty,
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "input_data_revision": self._model.cfg.input.input_data_revision,
+        }
+        run_path = Path(self.run_path())
+        folder = run_path.parent if self.cfg.bundle_export else run_path
+        with open(folder / self.METADATA_FILENAME, "w", encoding="utf-8") as file:
+            json.dump(metadata, file, indent=2)
+            file.write("\n")
+        patch_path = folder / self.PATCH_FILENAME
+        if code_version.git_patch:
+            patch_path.write_text(
+                code_version.git_patch, encoding="utf-8", errors="surrogateescape", newline=""
+            )
+        else:
+            # left by an earlier export of the same commit
+            patch_path.unlink(missing_ok=True)
+
     def write_mrindustry(self):
-        """Write material flows needed as inputs to REMIND."""
+        """Write the results needed as inputs to REMIND."""
         self.write_variable_csvs(self.get_mrindustry_variables(), "mrindustry", check_values=True)
 
     def write_atlas(self):
@@ -486,18 +530,20 @@ class CommonDataExporter(RemindMFABaseModel):
     def write_variable_csvs(
         self, variables: list[RemindInputVariable], dataset: str, check_values: bool = False
     ):
-        """Write one CSV file per given variable into the export folder of the given dataset,
-        replacing any previous content of that folder.
+        """Write one CSV file per given variable into the export folder of the given dataset.
+
+        A dataset with its own subfolder of the run folder has that subfolder emptied first, so
+        that no files of an earlier export remain in it.
 
         Args:
             variables (list[RemindInputVariable]): Variables to write.
-            dataset (str): Name of the export dataset, which is also the name of its folder.
+            dataset (str): Name of the export dataset.
             check_values (bool): Whether to reject NaN and negative values.
         """
-        export_dir = Path(self.export_path(dataset))
-        if export_dir.exists() and export_dir.is_dir():
+        if dataset not in self.FLAT_DATASETS:
+            export_dir = Path(self.export_path(dataset))
             shutil.rmtree(export_dir)
-        export_dir.mkdir(parents=True, exist_ok=True)
+            export_dir.mkdir(parents=True)
 
         for variable in variables:
             array = variable.calculation_function(self._model.future_mfa)
@@ -545,16 +591,17 @@ class CommonDataExporter(RemindMFABaseModel):
             if self.cfg.bundle_export:
                 self.cfg.path = batch_export_path(self.cfg.path, self.cfg.prefix)
             name = (
-                f"{export_dir_prefix(self._model.cfg.export.prefix)}_{self._model.name}_"
+                f"{ExportPrefixTemplate(self._model.cfg.export.prefix).fill()}_{self._model.name}_"
                 f"{self._model.cfg.model_switches.scenario}_{self._model.cfg.input.region_mapping}_"
                 f"{self._model.cfg.transience.transience_scenario}_{self._model.cfg.transience.trade_scenario}"
             )
             if self._model.cfg.transience.open_gem_alignment:
                 name += "_OPEN-GEM"
             if self.cfg.run_suffix:
-                name += f"_{self.cfg.run_suffix}"
-            self._run_path = os.path.join(self.cfg.path, name)
-            Path(self._run_path).mkdir(parents=True, exist_ok=True)
+                name = f"{name}_{self.cfg.run_suffix}"
+            run_path = Path(self.cfg.path) / name
+            run_path.mkdir(parents=True, exist_ok=True)
+            self._run_path = str(run_path)
         return self._run_path
 
     def export_path(self, dataset: str, filename: str | None = None) -> str:

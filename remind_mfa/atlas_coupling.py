@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from remind_mfa.common.config_loader import load_config
-from remind_mfa.common.helpers import ModelNames
+from remind_mfa.common.helpers import ExportPrefixTemplate, ModelNames
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ATLAS_DATA_PIPELINE_ROOT = PROJECT_ROOT / "ATLAS_Trade_data_pipeline"
@@ -171,7 +171,15 @@ def get_coupling_paths(
     transience_scenario = config["transience"].get("transience_scenario")
     trade_scenario = config["transience"].get("trade_scenario")
     open_gem_alignment = config["transience"].get("open_gem_alignment", False)
-    run_name = f"{export_cfg['prefix']}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
+    prefix_template = ExportPrefixTemplate(export_cfg["prefix"])
+    if "date" in prefix_template.get_identifiers():
+        raise AtlasCouplingError(
+            f"The export prefix '{prefix_template.template}' contains ${{date}}, so the ATLAS "
+            "coupling cannot find the export folder of the MFA run. Use a fixed prefix."
+        )
+    # the same prefix as the MFA run, which runs from the same code
+    prefix = prefix_template.fill()
+    run_name = f"{prefix}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
     if open_gem_alignment:
         # same suffix as CommonDataExporter.run_path
         run_name += "_OPEN-GEM"
@@ -179,7 +187,7 @@ def get_coupling_paths(
         # same suffix as CommonDataExporter.run_path with export.run_suffix
         run_name += f"_{run_label}"
     export_path = _resolve_path(export_cfg["path"], root)
-    atlas_export_path = export_path / f"{export_cfg['prefix']}_batch" / run_name / "atlas"
+    atlas_export_path = export_path / f"{prefix}_batch" / run_name / "atlas"
     input_data_path = _resolve_path(config["input"]["input_data_path"], root)
 
     if not spec.mfa_pipeline_mapping:

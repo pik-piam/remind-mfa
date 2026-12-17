@@ -72,20 +72,25 @@ module-root = ""
 [tool.black]
 line-length = 100
 
+[tool.ty.src]
+# Separate repositories with their own type checking
+exclude = ["ATLAS-Trade/", "ATLAS_Trade_data_pipeline/"]
+
 [tool.ty.rules]
 invalid-argument-type = "ignore"
 not-subscriptable = "ignore"
 missing-argument = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
 invalid-assignment = "ignore"
 pydantic-discarded-extra-argument = "ignore"
 too-many-positional-arguments = "ignore"
-invalid-method-override = "ignore"
-invalid-return-type = "ignore"
+incompatible-method-override = "ignore"
+invalid-explicit-return = "ignore"
 unknown-argument = "ignore"
 invalid-parameter-default = "ignore"
-unresolved-import = "ignore"
+import-not-found = "ignore"
 redundant-condition = "ignore"
 invalid-type-form = "ignore"
-invalid-mutable-override = "ignore"
+incompatible-mutable-override = "ignore"
