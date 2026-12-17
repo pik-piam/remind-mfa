@@ -471,7 +471,11 @@ class MadratParameterReader(fd.CSVParameterReader):
         years = data[time.name]
         required_years = {year for year in time.items if year >= self.time_horizon.end_historical}
         missing_years = sorted(required_years - set(years))
-        if missing_years:
+        # ATLAS trade only has 5-year steps, the years in between are interpolated in trade.py
+        is_atlas_trade = parameter_name.startswith("trade_") and parameter_name.endswith(
+            ("_imports", "_exports")
+        )
+        if missing_years and not is_atlas_trade:
             raise InputHorizonError(
                 self._end_error_message(parameter_name, int(years.max()), time, missing_years)
             )
