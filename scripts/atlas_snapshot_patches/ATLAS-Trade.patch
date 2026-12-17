@@ -1,0 +1,15 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index b886671..468224d 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -38,8 +38,8 @@ dependencies = [
+ ]
+ 
+ [project.urls]
+-"Homepage" = "https://github.com/pik-piam/ATLAS-Trade/"
+-"Bug Tracker" = "https://github.com/pik-piam/ATLAS-Trade/issues"
++"Homepage" = "https://github.com/pik-piam/ATLAS-Trade-public/"
++"Bug Tracker" = "https://github.com/pik-piam/ATLAS-Trade-public/issues"
+ 
+ [tool.black]
+ line-length = 100
