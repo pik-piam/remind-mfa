@@ -14,7 +14,7 @@ reuse_share,all,0.0,"{year: 2100, type: target}",,Share of the (non-hibernating)
 saturation_level,steel,10,,,
 n_trend_years,steel,2,,"{Region: CHA}",
 flow_approaching_time,steel,30,,"{Region: CHA}",
-max_scrap_share,steel,0.7,,,Maximum share of scrap in the metallic input to steel production
+max_scrap_share,steel,0.7,"{year: 2050, type: target}",,Maximum share of scrap in the metallic input to steel production
 
 # --- Plastics ---
 saturation_level,plastics,2,,,Corresponds to about 217 kg/capita/yr steady-state consumption at the global end-use split and lifetimes
@@ -29,7 +29,7 @@ daccu_production_rate,plastics,0.01,"{year: 2100, type: target}",,
 
 # --- Cement (top-down) ---
 saturation_level,cement,180,,,Corresponds to about 24 t cement at historical cement ratios
-n_trend_years,cement,2,,"{Region: CHA}",
+n_trend_years,cement,5,,"{Region: CHA}",
 cement_ratio,cement,1.0,"{year: 2100, type: factor}",,Cement content of new concrete and mortar is scaled by factor
 flow_approaching_time,cement,30,,"{Region: CHA}",
 
@@ -37,7 +37,8 @@ flow_approaching_time,cement,30,,"{Region: CHA}",
 concrete_building_mi,cement,1.0,"{year: 2060, type: factor}",,
 structure_split,cement,structure_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their structure split to the global mean
 min_timber_share,cement,0.0,,,Minimum timber share the structure split target is lifted to
-unoccupied_residential_stock_share,cement,0.1,"{year: 2100, type: target}","{Region: CHA}",
+unoccupied_floorspace_share,cement,0.1,"{year: 2060, type: target}","{Region: CHA, Common End Use: Residential}",
+unoccupied_floorspace_share,cement,0.05,"{year: 2060, type: target}","{Region: CHA, Common End Use: Commercial}",
 residential_type_split,cement,residential_type_split_mean,"{year: 2060, type: target}",,Low-GDP regions converge their residential type split to the global mean
 development_gdppc_low,cement,8000,,,GDP per capita below which splits fully converge to their global means
 development_gdppc_high,cement,30000,,,GDP per capita above which regions keep their own splits

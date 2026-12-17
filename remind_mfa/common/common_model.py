@@ -55,10 +55,17 @@ class CommonModel[CfgT: CommonCfg]:
         self.modify_parameters()
         self.calculate_derived_parameters()
 
-    def run(self):
+    def run(self, future: bool = True):
+        """Run the historical MFA and, optionally, the future MFA.
+
+        Args:
+            future: If False, stop after the historical MFA and the snapshot of the historical
+                parameters, e.g. when a subclass computes the future MFA itself.
+        """
         logging.info("Running historical MFA system...")
         self.historical_mfa = self.make_mfa(historical=True)
         self.historical_mfa.compute()
+        self.historical_mfa.clear_recomputable_caches()
 
         logging.info("Extrapolating parameters...")
         self.transfer_historical_parameters()
@@ -67,6 +74,8 @@ class CommonModel[CfgT: CommonCfg]:
 
         # snapshot parameters before extrapolation, then extend them into the future
         self.historical_parameters = copy.deepcopy(self.parameters)
+        if not future:
+            return
         self.extrapolate_parameters()
         self.check_parameters()
 
@@ -76,6 +85,7 @@ class CommonModel[CfgT: CommonCfg]:
         logging.info("Running future MFA system...")
         self.future_mfa = self.make_mfa(historical=False)
         self.future_mfa.compute(stock_projection, historical_trade)
+        self.future_mfa.clear_recomputable_caches()
 
     @property
     def name(self) -> str:
@@ -151,12 +161,7 @@ class CommonModel[CfgT: CommonCfg]:
             logging.info("Success - No NaN or negative values found in parameters.")
 
     def select_driver_scen(self):
-        """Slice every parameter carrying a driver scenario (`S`) dimension to the selected scenario.
-
-        Raises:
-            ValueError: If the scenario sets no `driver_scen`, if the driver scenario is not an item
-                of the driver scenario dimension, or if the input data holds no values for it.
-        """
+        """Slice every parameter carrying a driver scenario (`S`) dimension to the selected scenario."""
         scen_name = self.scenario_parameters["driver_scen"]
         scenario = self.cfg.model_switches.scenario
         if scen_name is None:
@@ -190,6 +195,11 @@ class CommonModel[CfgT: CommonCfg]:
     def get_scenario_parameter_definitions(self) -> list:
         """Definitions of the scenario parameters of the active model modules."""
         return common_scn_prm_def + self.custom_scn_prm_def
+
+    def scenario_parameter_doc_groups(self) -> dict[str, list]:
+        """Model-specific scenario parameter definitions for the docs, by subsection title.
+        Includes the definitions of inactive model modules."""
+        return {self.name.capitalize(): self.custom_scn_prm_def}
 
     def get_inactive_scenario_parameter_names(self) -> set[str]:
         """Names of scenario parameters of inactive model modules, whose scenario rows are skipped."""
@@ -281,11 +291,17 @@ class CommonModel[CfgT: CommonCfg]:
         mfasystem_class: Optional[type[CommonMFASystem]] = None,
     ) -> CommonMFASystem:
         """Build an MFA system. `definition` and `mfasystem_class` default to the
-        historical/future ones selected by `historical` when not given explicitly."""
+        historical/future ones selected by `historical` when not given explicitly.
+
+        A historical system gets the parameters restricted to historical years.
+        """
         if definition is None:
             definition = self.definition_historical if historical else self.definition_future
         if mfasystem_class is None:
             mfasystem_class = self.HistoricalMFASystemCls if historical else self.FutureMFASystemCls
+        parameters = (
+            self._restrict_parameters_to_historical_time() if historical else self.parameters
+        )
 
         processes = fd.make_processes(definition.processes)
         flows = fd.make_empty_flows(
@@ -305,13 +321,31 @@ class CommonModel[CfgT: CommonCfg]:
 
         return mfasystem_class(
             cfg=self.cfg,
-            parameters=self.parameters,
+            parameters=parameters,
             processes=processes,
             dims=self.dims,
             flows=flows,
             stocks=stocks,
             trade_set=trade_set,
         )
+
+    def _restrict_parameters_to_historical_time(self) -> dict[str, fd.Parameter]:
+        """The parameters, with those over time ``t`` restricted to historical time ``h``.
+
+        Returns:
+            dict[str, fd.Parameter]: A new dictionary. Parameters without a time dimension are
+                the same objects as in `parameters`, the others are copies over ``h``.
+        """
+        historical_time = self.dims["h"]
+        parameters = {}
+        for name, parameter in self.parameters.items():
+            if "t" in parameter.dims.letters:
+                sliced = parameter[{"t": historical_time}]
+                parameter = fd.Parameter(
+                    dims=sliced.dims, values=sliced.values, name=parameter.name
+                )
+            parameters[name] = parameter
+        return parameters
 
     def get_stock_end_use_split_limit(self):
         prm = self.parameters
