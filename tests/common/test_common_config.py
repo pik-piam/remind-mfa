@@ -8,6 +8,9 @@ def make_switches(scenarios: list[str]) -> ModelSwitches:
         scenarios=scenarios,
         stock_extrapolation_class_name="LogisticExtrapolation",
         lifetime_model_name="LogNormalLifetime",
+        start_historical=1950,
+        end_historical=2024,
+        end_future=2100,
     )
 
 

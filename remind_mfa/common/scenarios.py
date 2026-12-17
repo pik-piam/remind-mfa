@@ -349,9 +349,6 @@ def read_scenario_inheritance(base_path: str | Path) -> dict[str, str | None]:
     Returns:
         Mapping from scenario name to its parent, or `None` for root scenarios, in file order.
         If a scenario is listed more than once, its first entry wins.
-
-    Raises:
-        FileNotFoundError: If `base_path` has no `inheritance.csv`.
     """
     inheritance_file = os.path.join(base_path, "inheritance.csv")
     if not os.path.exists(inheritance_file):
@@ -376,9 +373,6 @@ def list_runnable_scenarios(base_path: str | Path) -> list[str]:
 
     Returns:
         Names of all scenarios with a parent.
-
-    Raises:
-        FileNotFoundError: If `base_path` has no `inheritance.csv`.
     """
     inheritance = read_scenario_inheritance(base_path)
     return [scenario for scenario, parent in inheritance.items() if parent is not None]

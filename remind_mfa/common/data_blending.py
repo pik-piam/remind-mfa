@@ -147,7 +147,7 @@ def prepare_array(value: Any, target_dims: fd.DimensionSet) -> fd.FlodymArray:
 
 
 def blend_regional_with_global_mean(
-    regional_values: fd.Parameter,
+    regional_values: fd.FlodymArray,
     mean_weights: fd.FlodymArray,
     global_share: fd.FlodymArray,
     name: Optional[str] = None,
@@ -595,10 +595,6 @@ class PDController:
 
         Returns:
             np.ndarray: Array of slopes with the same shape as ``y.shape[1:]``.
-
-        Raises:
-            ValueError: If any entry of ``window_size`` is smaller than ``deg``.
-            ValueError: If ``window_size`` is an array whose shape does not match the spatial shape of ``y``.
         """
 
         if not np.all(window_size >= deg):

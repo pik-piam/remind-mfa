@@ -1,10 +1,9 @@
 import shutil
-from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
-from remind_mfa.common.config_loader import CONFIG_DIR, CONFIG_SECTIONS, load_config, merge_config
+from remind_mfa.common.config_loader import CONFIG_DIR, ConfigStack, load_config
 from remind_mfa.common.helpers import ModelNames
 
 
@@ -125,59 +124,58 @@ def test_unknown_nested_field_is_rejected(tmp_path):
         load_config(["bad"], ModelNames.STEEL, config_dir=tmp_path)
 
 
-def test_overrides_win_over_all_layers(tmp_path):
+def test_overrides_take_precedence_over_model_sections(tmp_path):
     copy_default_config(tmp_path)
-    (tmp_path / "first.toml").write_text(
-        '[base.export]\nprefix = "base-file"\n\n'
-        '[steel.model_switches]\nscenarios = ["model-file"]\n',
-        encoding="utf-8",
+    (tmp_path / "model.toml").write_text(
+        '[steel.model_switches]\nscenarios = ["model-value"]\n', encoding="utf-8"
     )
-    overrides = {
-        "base": {"export": {"prefix": "base-override"}},
-        "steel": {"model_switches": {"scenarios": ["model-override"]}},
-    }
 
-    tables = load_config(["default", "first"], config_dir=tmp_path)
-    config = merge_config(tables, ModelNames.STEEL, overrides=overrides)
+    config = ConfigStack.load(["default", "model"], tmp_path).resolve(
+        ModelNames.STEEL, {"model_switches": {"scenarios": ["override"]}}
+    )
 
-    assert config["export"]["prefix"] == "base-override"
-    assert config["export"]["bundle_export"] is False
-    assert config["model_switches"]["scenarios"] == ["model-override"]
+    assert config["model_switches"]["scenarios"] == ["override"]
 
 
-def test_overrides_with_unknown_root_are_rejected():
-    with pytest.raises(ValueError, match="Unknown top-level.*overrides"):
-        merge_config(load_config(["default"]), ModelNames.STEEL, overrides={"aluminium": {}})
+def test_later_overrides_take_precedence():
+    config = ConfigStack.load(["default"]).resolve(
+        ModelNames.STEEL,
+        {"model_switches": {"scenarios": ["first"]}},
+        {"model_switches": {"scenarios": ["second"]}},
+    )
+
+    assert config["model_switches"]["scenarios"] == ["second"]
 
 
-def test_overrides_are_validated():
-    overrides = {"steel": {"model_switches": {"misspelled": True}}}
+def test_path_overrides_are_resolved():
+    config = ConfigStack.load(["default"]).resolve(ModelNames.STEEL, {"export": {"path": "out"}})
 
+    assert config["export"]["path"] == str(Path.cwd() / "out")
+
+
+def test_unknown_override_is_rejected():
     with pytest.raises(ValueError, match="misspelled"):
-        merge_config(load_config(["default"]), ModelNames.STEEL, overrides=overrides)
+        ConfigStack.load(["default"]).resolve(ModelNames.STEEL, {"export": {"misspelled": True}})
 
 
-def test_without_model_returns_tables_in_file_layout():
-    tables = load_config(["default"])
+def test_sections_are_ordered_base_then_model(tmp_path):
+    copy_default_config(tmp_path)
+    (tmp_path / "extra.toml").write_text(
+        '[steel.model_switches]\nscenarios = ["x"]\n', encoding="utf-8"
+    )
 
-    assert set(tables) <= CONFIG_SECTIONS
-    assert "model" not in tables
-    assert tables["base"]["input"]["input_data_path"] == "data_in"
-    assert merge_config(tables, ModelNames.STEEL) == load_config(["default"], ModelNames.STEEL)
+    stack = ConfigStack.load(["default", "extra"], tmp_path)
+    sections = stack.sections(ModelNames.STEEL)
+
+    assert len(sections) == 4
+    assert sections[0] is stack.layers[0].section("base")
+    assert sections[3] == {"model_switches": {"scenarios": ["x"]}}
 
 
-def test_merge_config_leaves_tables_unchanged():
-    tables = load_config(["default"])
-    pristine_tables = deepcopy(tables)
-    overrides = {
-        "steel": {"model_switches": {"scenarios": ["override"]}, "export": {"bundle_export": True}}
-    }
+def test_matrix_is_not_part_of_the_config(tmp_path):
+    copy_default_config(tmp_path)
+    (tmp_path / "batch.toml").write_text('[[batch_matrix]]\nmodel = ["steel"]\n', encoding="utf-8")
 
-    steel_config = merge_config(tables, ModelNames.STEEL, overrides=overrides)
-    cement_config = merge_config(tables, ModelNames.CEMENT)
+    config = load_config(["default", "batch"], ModelNames.STEEL, config_dir=tmp_path)
 
-    assert steel_config["model_switches"]["scenarios"] == ["override"]
-    assert steel_config["export"]["bundle_export"] is True
-    assert cement_config["export"]["bundle_export"] is False
-    assert cement_config["export"]["path"] == str(Path.cwd() / "data_out")
-    assert tables == pristine_tables
+    assert "batch_matrix" not in config

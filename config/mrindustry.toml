@@ -1,9 +1,10 @@
 [base]
     [base.input]
-        region_mapping = "eu21"
+        region_mapping = "iso249"
 
     [base.model_switches]
         scenarios = ["SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
+        end_future = 2150
 
     [base.visualization]
         do_visualize = false
@@ -11,6 +12,10 @@
     [base.export]
         do_export = true
         bundle_export = true
-        prefix = "mrindustry"
+        prefix = "mrindustry_${version}_${hash}"
         mrindustry.do_export = true
         pickle.do_export = true
+
+[plastics]
+    [plastics.input]
+        region_mapping = "eu21"
