@@ -22,8 +22,34 @@ class RemindMFADefinition(fd.MFADefinition):
 
     trades: List[TradeDefinition] = []
     # flodym declares this as list[ParameterDefinition], so narrowing it is an unsound override
-    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[invalid-attribute-override]
+    parameters: List[RemindMFAParameterDefinition]  # ty: ignore[incompatible-attribute-override]
     """List of definitions of parameters used in the model."""
+
+    @classmethod
+    def from_parts(cls, parts: List["RemindMFAPartialDefinition"]) -> "RemindMFADefinition":
+        """Combine partial definitions (e.g. a core definition and optional modules) into one
+        definition. The parts are only validated together, so a part may use dimensions or
+        processes declared in another part."""
+        merged = {
+            name: [item for part in parts for item in getattr(part, name)]
+            for name in cls.model_fields
+        }
+        return cls(**merged)
+
+
+class RemindMFAPartialDefinition(RemindMFADefinition):
+    """Part of an MFA definition, e.g. an optional model module that is only added to the
+    definition if it is active. Missing fields default to empty lists. Not validated on its own,
+    only once combined to a full definition by `RemindMFADefinition.from_parts`."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def default_to_empty(cls, data: dict) -> dict:
+        return {name: [] for name in cls.model_fields} | data
+
+    @model_validator(mode="after")
+    def check_dimension_letters(self):
+        return self
 
 
 class PlainDataPointDefinition(RemindMFABaseModel):
@@ -89,29 +115,49 @@ scenario_parameters = [
     ),
     PlainDataPointDefinition(
         name="saturation_level",
-        description="Saturation level for material use per capita (unit depends on the material, e.g. t/capita)",
+        description="Saturation level of the in-use stock per capita (t/capita)",
     ),
     RemindMFAParameterDefinition(
         name="n_trend_years",
         dim_letters=("r",),
         description=(
             "Number of most recent historical years used to determine the initial slope of the "
-            "critically damped blend of in-use stock inflows and trade"
+            "critically damped blend of in-use stock inflows"
+        ),
+    ),
+    RemindMFAParameterDefinition(
+        name="flow_approaching_time",
+        dim_letters=("r",),
+        description=(
+            "Characteristic timescale in years of the critically damped blend of in-use stock "
+            "inflows from historical trends to future values"
         ),
     ),
     ExtrapolationDefinition(
         name="stock_factor",
         dim_letters=("r",),
         create_new=True,
+        description="Scaling factor on the extrapolated in-use stock per capita.",
     ),
     ExtrapolationDefinition(
-        name="lifetime_mean",
+        name="trade_factor",
         dim_letters=("r",),
+        create_new=True,
         blending_function="poly_mix",
+        description=("Scaling factor on future imports and exports."),
     ),
     ExtrapolationDefinition(
-        name="lifetime_std",
-        dim_letters=("r",),
+        name="lifetime_factor_nature",
+        dim_letters=("r", "u"),  # u dimension necessary for cement
+        create_new=True,
         blending_function="poly_mix",
+        description=("Lifetime extension factor of new age-cohorts (nature)."),
+    ),
+    ExtrapolationDefinition(
+        name="lifetime_factor_nurture",
+        dim_letters=("r", "u"),  # u dimension necessary for cement
+        create_new=True,
+        blending_function="poly_mix",
+        description=("Lifetime extension factor of all age-cohorts by year (nurture)."),
     ),
 ]

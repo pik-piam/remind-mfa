@@ -2,7 +2,7 @@
     [base.input]
         force_extract_tgz = false
         input_data_path = "data_in"
-        input_data_revision = "2.8.0"
+        input_data_revision = "2.12.0"
         region_mapping = "h12"
         scenarios_path = "config/scenarios"
 
@@ -10,6 +10,7 @@
         scenario = "SSP2"
         stock_extrapolation_class_name = "LogisticExtrapolation"
         lifetime_model_name = "LogNormalLifetime"
+        end_future = 2100
 
     [base.visualization]
         do_visualize = true
@@ -23,12 +24,12 @@
         gdp.do_visualize = false
         gdp.per_capita = false
         production.do_visualize = true
-        trade.do_visualize = false
+        trade.do_visualize = true
         consumption.do_visualize = true
         consumption.per_capita = true
         sankey.do_visualize = false
         sankey.plotter_args.slice_dict = { "t" = 2050 }
-        sankey.plotter_args.exclude_processes = ["sysenv"]
+        sankey.plotter_args.exclude_processes = ["sysenv", "imports", "exports"]
         sankey.plotter_args.exclude_flows = []
         extrapolation.do_visualize = true
         end_use_split.do_visualize = false
@@ -40,12 +41,18 @@
         # prefix = "test"
         pickle.do_export = true
         csv.do_export = false
-        iamc.do_export = false
+        iamc_reporting.do_export = false
+        iamc_raw.do_export = false
         mrindustry.do_export = false
         assumptions.do_export = false
         docs.do_export = false
+        docs.apply_mappings = true
 
 [plastics]
+    [plastics.model_switches]
+        start_historical = 1950
+        end_historical = 2024
+
     [plastics.visualization]
         sankey.plotter_args.slice_dict = { "t" = 2050, "e" = "C" }
         polymer_splits.do_visualize = false
@@ -53,11 +60,17 @@
         scenario_params.do_visualize = false
 
 [steel]
+    [steel.model_switches]
+        start_historical = 1900
+        end_historical = 2022
+
     [steel.visualization]
         scrap_demand_supply.do_visualize = false
 
 [cement]
     [cement.model_switches]
+        start_historical = 1880
+        end_historical = 2025
         carbonation = false
         parameter_reconciliation = false
 
@@ -68,7 +81,4 @@
         clinker_production.do_visualize = false
         cement_production.do_visualize = true
         construction.do_visualize = false
-        sankey.plotter_args.split_flows_by = "End Use"
-        sankey.plotter_args.color_scheme = "blueish"
-        sankey.plotter_args.flow_color = "hsl(230,20,70)"
         carbonation.do_visualize = false
