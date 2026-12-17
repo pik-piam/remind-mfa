@@ -179,7 +179,9 @@ def get_coupling_paths(
         )
     # the same prefix as the MFA run, which runs from the same code
     prefix = prefix_template.fill()
-    run_name = f"{prefix}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
+    run_name = (
+        f"{prefix}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
+    )
     if open_gem_alignment:
         # same suffix as CommonDataExporter.run_path
         run_name += "_OPEN-GEM"
