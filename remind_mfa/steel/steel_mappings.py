@@ -1,4 +1,4 @@
-from remind_mfa.common.common_mappings import CommonDisplayNames
+from remind_mfa.common.common_mappings import CommonDisplayNames, EndUseSectors
 
 
 class SteelDisplayNames(CommonDisplayNames):
@@ -24,4 +24,15 @@ class SteelDisplayNames(CommonDisplayNames):
         "excess_scrap": "Excess<br>Scrap",
         "manufactured_products": "Manufactured<br>Products",
         "scrap": "Scrap",
+    }
+
+
+class SteelEndUseSectors(EndUseSectors):
+    end_use_to_sector = {
+        "Buildings": "Construction",
+        "Infrastructure": "Construction",
+        "Machinery": "Machinery",
+        "Products": "Products",
+        "Automotive": "Transport",
+        "Other Transport": "Transport",
     }

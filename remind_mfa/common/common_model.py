@@ -11,7 +11,7 @@ from remind_mfa.common.common_config import CommonCfg
 from remind_mfa.common.scenarios import ScenarioReader
 from remind_mfa.common.common_definition import scenario_parameters as common_scn_prm_def
 from remind_mfa.common.common_data_reader import CommonDataReader
-from remind_mfa.common.common_mappings import CommonDisplayNames
+from remind_mfa.common.common_mappings import CommonDisplayNames, EndUseSectors
 from remind_mfa.common.common_export import CommonDataExporter
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.common_definition import RemindMFADefinition
@@ -28,6 +28,7 @@ class CommonModel[CfgT: CommonCfg]:
     ConfigCls = CommonCfg
     DataExporterCls = CommonDataExporter
     DisplayNamesCls = CommonDisplayNames
+    EndUseSectorsCls = EndUseSectors
     HistoricalMFASystemCls = CommonMFASystem
     FutureMFASystemCls = CommonMFASystem
     custom_scn_prm_def = []
@@ -103,6 +104,11 @@ class CommonModel[CfgT: CommonCfg]:
     def display_names(self) -> CommonDisplayNames:
         """Display names shared by the data exporter and the visualizer."""
         return self.DisplayNamesCls()
+
+    @cached_property
+    def end_use_sectors(self) -> EndUseSectors:
+        """Mapping of the end uses of the model to sectors shared by all models."""
+        return self.EndUseSectorsCls()
 
     @cached_property
     def data_writer(self) -> CommonDataExporter:

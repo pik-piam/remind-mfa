@@ -8,7 +8,7 @@ from .plastics_mfa_system_future import PlasticsMFASystemFuture
 from .plastics_mfa_system_historical import PlasticsMFASystemHistorical
 from .plastics_export import PlasticsDataExporter
 from .plastics_definition import get_plastics_definition
-from .plastics_mappings import PlasticsDisplayNames
+from .plastics_mappings import PlasticsDisplayNames, PlasticsEndUseSectors
 from remind_mfa.plastics.plastics_definition import scenario_parameters as plastics_scn_prm_def
 from remind_mfa.plastics.plastics_config import PlasticsCfg
 from remind_mfa.common.common_model import CommonModel
@@ -22,6 +22,7 @@ class PlasticsModel(CommonModel[PlasticsCfg]):
     ConfigCls = PlasticsCfg
     DataExporterCls = PlasticsDataExporter
     DisplayNamesCls = PlasticsDisplayNames
+    EndUseSectorsCls = PlasticsEndUseSectors
     HistoricalMFASystemCls = PlasticsMFASystemHistorical
     FutureMFASystemCls = PlasticsMFASystemFuture
     get_definition = staticmethod(get_plastics_definition)

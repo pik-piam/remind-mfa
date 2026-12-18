@@ -1,4 +1,4 @@
-from remind_mfa.common.common_mappings import CommonDisplayNames
+from remind_mfa.common.common_mappings import CommonDisplayNames, EndUseSectors
 
 
 class CementDisplayNames(CommonDisplayNames):
@@ -17,4 +17,13 @@ class CementDisplayNames(CommonDisplayNames):
         "carbonation": "Carbonation",
         "clinker_market": "Clinker Market",
         "cement_market": "Cement Market",
+    }
+
+
+class CementEndUseSectors(EndUseSectors):
+    end_use_to_sector = {
+        "Residential": "Construction",
+        "Commercial": "Construction",
+        "Industrial": "Construction",
+        "Civil Engineering": "Construction",
     }
