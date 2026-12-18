@@ -247,22 +247,24 @@ def merge_parameters_sources(
 
     # Extract parameter name from filename (prefix_param.cs4r -> param)
     module_sources["Name"] = (
-        module_sources["Filename"]
-        .str.replace(f"{prefix}_", "", regex=True)
-        .str.replace(".cs4r", "")
+        module_sources["Filename"].str.removeprefix(f"{prefix}_").str.removesuffix(".cs4r")
     )
 
-    # Merge with parameters based on Name, rename Bibtex -> Sources
+    # Older csv files have no main sources column: treat all sources as main sources
+    if "MainBibtex" not in module_sources:
+        module_sources["MainBibtex"] = module_sources["Bibtex"]
+        module_sources["Bibtex"] = ""
+
     merged_df = params_df.merge(
-        module_sources[["Name", "Bibtex"]].rename(columns={"Bibtex": "Sources"}),
+        module_sources[["Name", "MainBibtex", "Bibtex"]].rename(
+            columns={"MainBibtex": "_main_sources", "Bibtex": "_other_sources"}
+        ),
         on="Name",
         how="left",
     )
+    merged_df["Sources"] = merged_df["_main_sources"].fillna("")
 
-    # Replace NaN with empty string for cleaner display
-    merged_df["Sources"] = merged_df["Sources"].fillna("")
-
-    # Apply custom mapping: append CUSTOM_SOURCES to the sources from the csv file
+    # Apply custom mapping: append CUSTOM_SOURCES to the main sources from the csv file
     CUSTOM_SOURCES = {
         "carbon_content_polymers": "Carbon contents of different polymers are calculated from their chemical structure. For broader categories (Other thermoplastics, other thermosets), rough assumptions and weighted averages were used.",
         "mechanical_recycling_yield": "[@Uekert23]",
@@ -285,7 +287,12 @@ def merge_parameters_sources(
             for existing, custom in zip(merged_df.loc[has_custom, "Sources"], mapped[has_custom])
         ]
 
-    return merged_df
+    # Main sources first, other sources in parentheses
+    merged_df["Sources"] = [
+        _format_sources(main, other)
+        for main, other in zip(merged_df["Sources"], merged_df["_other_sources"].fillna(""))
+    ]
+    return merged_df.drop(columns=["_main_sources", "_other_sources"])
 
 
 def _split_sources(value):
@@ -305,6 +312,17 @@ def _combine_sources(existing, custom):
         if token not in tokens:
             tokens.append(token)
     return ", ".join(tokens)
+
+
+def _format_sources(main, other):
+    """Main source tokens, followed by the other source tokens in parentheses."""
+    main_tokens = _split_sources(main)
+    other_tokens = [token for token in _split_sources(other) if token not in main_tokens]
+    if not other_tokens:
+        return ", ".join(main_tokens)
+    if not main_tokens:
+        return ", ".join(other_tokens)
+    return f"{', '.join(main_tokens)} ({', '.join(other_tokens)})"
 
 
 def scenario_parameters_markdown(groups: dict[str, list]) -> str:
