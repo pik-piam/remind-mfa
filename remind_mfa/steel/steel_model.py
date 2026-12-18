@@ -29,6 +29,8 @@ class SteelModel(CommonModel[SteelCfg]):
     FutureMFASystemCls = SteelMFASystem
     get_definition = staticmethod(get_steel_definition)
     custom_scn_prm_def = steel_scn_prm_def
+    end_use_split_gdppc_limit = 60000.0
+    """GDP per capita (USD 2017 PPP) at which future end-use splits reach the high-income split."""
 
     @cached_property
     def visualizer(self) -> SteelVisualizer:
@@ -150,10 +152,18 @@ class SteelModel(CommonModel[SteelCfg]):
             dims=self.dims["t", "u"],
             values=(1 - scrap_rate_factor * (1 - self.parameters["manufacturing_yield"])).values,
         )
-        self.parameters["end_use_split_high_inco"]["Products"] *= 1.5
-        self.parameters["end_use_split_high_inco"][...] = self.parameters[
-            "end_use_split_high_inco"
-        ].get_shares_over("u")
+        add_assumption_doc(
+            type="ad-hoc fix",
+            name="products end-use share factor",
+            description=(
+                "The Products share in the historical end-use split and in the high-income limit "
+                "is multiplied by 1.5 and the split renormalised, to match historical scrap "
+                "consumption."
+            ),
+        )
+        for name in ("end_use_split", "end_use_split_limit"):
+            self.parameters[name]["Products"] *= 1.5
+            self.parameters[name][...] = self.parameters[name].get_shares_over("u")
 
         add_assumption_doc(
             type="ad-hoc fix",
@@ -202,54 +212,45 @@ class SteelModel(CommonModel[SteelCfg]):
             self.parameters["manufacturing_yield"] * self.parameters["end_use_split"]
         ).sum_over("u")
 
-    def calc_end_use_split(self) -> fd.FlodymArray:
-        """Blend over GDP per capita between typical end-use splits for low and high GDP per capita regions."""
-        target_dims = self.dims["t", "r", "u"]
-        self.parameters["end_use_split"] = fd.Parameter(dims=target_dims, name="end_use_split")
-        end_use_split_1 = fd.Parameter(dims=target_dims)
-        end_use_split_2 = fd.Parameter(dims=target_dims)
-        log_gdppc = (
-            self.parameters["gdppc"]
-            .maximum(self.parameters["end_use_split_gdppc_low"])
-            .apply(np.log)
-        )
-        log_gdppc_low = self.parameters["end_use_split_gdppc_low"].apply(np.log)
-        log_gdppc_high = self.parameters["end_use_split_gdppc_high"].apply(np.log)
+    def calc_end_use_split(self):
+        """Extend the historical end-use split (h, r, u) to (t, r, u).
+
+        After the last historical year, each region converges from its own split to the common
+        high-income split ``end_use_split_limit``, linearly in log GDP per capita, and reaches it
+        at ``end_use_split_gdppc_limit``. Regions already above this GDP per capita in the last
+        historical year keep their own split.
+        """
+        prm = self.parameters
+        last_historical_year = self.dims["h"].items[-1]
+        split_last = prm["end_use_split"][{"h": last_historical_year}]
+
         add_assumption_doc(
-            type="expert guess",
-            name="medium end-use split",
+            type="model assumption",
+            name="end-use split convergence",
+            value=self.end_use_split_gdppc_limit,
             description=(
-                "Demand end-use split for medium GDP per capita, to account for higher construction "
-                "share in medium GDP. Roughly based on given source, but adapted."
+                "Future end-use splits converge from the regional split of the last historical "
+                "year to the high-income split, linearly in log GDP per capita, reaching it at "
+                "the given GDP per capita. Regions above it keep their own split. The value "
+                "equals the GDP per capita at which the high-income split is evaluated in the "
+                "fit of the input data."
             ),
-            source="https://steel.gov.in/sites/default/files/2025-03/GSI%20Report.pdf",
         )
-        log_gddpc_medium = (log_gdppc_low + log_gdppc_high) / 2
+        gdppc = prm["gdppc"].cast_to(self.dims["t", "r"]).values
+        log_gdppc = np.log(np.maximum(gdppc, 1e-9))
+        i_last = self.dims["t"].items.index(last_historical_year)
+        log_gdppc_last = log_gdppc[i_last, :]
+        gap = np.log(self.end_use_split_gdppc_limit) - log_gdppc_last
+        has_gap = gap > 0
+        weight_values = np.where(
+            has_gap,
+            np.clip((log_gdppc - log_gdppc_last) / np.where(has_gap, gap, 1.0), 0.0, 1.0),
+            0.0,
+        )
+        weight = fd.FlodymArray(dims=self.dims["t", "r"], values=weight_values)
 
-        end_use_split_1[...] = blend(
-            target_dims=target_dims,
-            y_lower=self.parameters["end_use_split_low_inco"],
-            y_upper=self.parameters["end_use_split_medium_inco"],
-            x=log_gdppc,
-            x_lower=log_gdppc_low,
-            x_upper=log_gddpc_medium,
-            type="poly_mix",
-        )
-
-        end_use_split_2[...] = blend(
-            target_dims=target_dims,
-            y_lower=self.parameters["end_use_split_medium_inco"],
-            y_upper=self.parameters["end_use_split_high_inco"],
-            x=log_gdppc,
-            x_lower=log_gddpc_medium,
-            x_upper=log_gdppc_high,
-            type="poly_mix",
-        )
-        # copy/rename for use in common model
-        self.parameters["end_use_split_limit"] = self.parameters["end_use_split_high_inco"]
-
-        mask = log_gdppc.cast_values_to(target_dims) < log_gddpc_medium.cast_values_to(target_dims)
-        self.parameters["end_use_split"].values = np.where(
-            mask, end_use_split_1.values, end_use_split_2.values
-        )
-        return
+        end_use_split = fd.Parameter(dims=self.dims["t", "r", "u"], name="end_use_split")
+        # written as products only, since flodym addition keeps only the shared dimensions
+        end_use_split[...] = (1.0 - weight) * split_last + weight * prm["end_use_split_limit"]
+        end_use_split[{"t": self.dims["h"]}] = prm["end_use_split"]
+        prm["end_use_split"] = end_use_split
