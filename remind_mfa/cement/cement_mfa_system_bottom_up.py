@@ -86,11 +86,12 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
            inflow splits/MI.
         3. Extend the td inflow (from `td_use`, end uses u) to extended end uses and
            structures (e, s) and calculate the inflow-driven DSM to get the extended td stock.
-        4. Combine the extended td stock with the bu concrete stock, which transitions smoothly
-           from historical td to future bu stock for the end uses the bottom-up model
-           resolves (b); Industrial, Civil Engineering and mortar stay td.
+        4. Combine the extended td stock with the bu stock (concrete and mortar), which
+           transitions smoothly from historical td to future bu stock for the end uses the
+           bottom-up model resolves (b); Industrial and Civil Engineering stay td. Mortar of
+           the bu end uses is tied to the concrete use via the construction material split.
         5. Compute the complete MFA with the combined stock and historical trade. Only the
-           inflow of the bu concrete is blended; the td parts keep the inflow of `td_use`,
+           inflow of the bu end uses is blended; the td parts keep the inflow of `td_use`,
            which was already blended in the td MFA (see `adjust_inflow`).
         """
 
@@ -110,15 +111,18 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
 
     def compute_bottom_up_stock(self) -> fd.FlodymArray:
         """Resolve the floorspace inflow by bottom-up end use and structure and calculate
-        the bu concrete stock (inflow-driven), assuming a constant split/MI over time.
+        the bu stock of concrete and mortar (inflow-driven), assuming a constant split/MI over
+        time. Mortar is tied to the concrete use of the same building.
         """
         stk = self.stocks
 
         # negative floorspace inflow (stock decline faster than lifetime outflow) is clipped to zero
         floorspace_inflow = clip_negative_arr(stk["floorspace"].inflow)
-        stk["bu_use"].inflow[...] = self.concrete_from_floorspace(
-            floorspace_inflow, self.parameters
-        )
+        concrete_inflow = self.concrete_from_floorspace(floorspace_inflow, self.parameters)
+        product_mass_split = self.product_mass_split(self.parameters)
+        mortar_to_concrete_ratio = product_mass_split[{"m": "Mortar"}] / product_mass_split[{"m": "Concrete"}]
+        stk["bu_use"].inflow[{"m": "Concrete"}] = concrete_inflow
+        stk["bu_use"].inflow[{"m": "Mortar"}] = concrete_inflow * mortar_to_concrete_ratio
         self.set_prms_and_compute(stk["bu_use"])
         return stk["bu_use"].stock
 
@@ -127,48 +131,30 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         structures (s): extend the td inflow and recalculate the td stock
         (inflow-driven). Equivalent to floorspace approach. Necessary to translate
         inflow splits into stock splits.
-        Residential concrete is split into residential types and structures by joint
-        MI-weighted mass shares (see `_concrete_mass_shares`); Commercial concrete is split
-        over structures only. Industrial, Civil Engineering and all mortar carry no structural
-        resolution and are assigned to the unspecified structure; residential mortar is split
-        into residential types by floor area.
+        Residential concrete and mortar are split into residential types and structures by
+        the joint MI-weighted mass shares of concrete (see `_concrete_mass_shares`), so that
+        mortar is tied to the concrete use of the same building; Commercial concrete and
+        mortar are split over structures only. Industrial and Civil Engineering carry no
+        structural resolution and are assigned to the unspecified structure.
         """
         stk = self.stocks
         inflow = stk["td_use"].inflow
 
         td_inflow = td_use.inflow.sum_over("k")
-        concrete = td_inflow[{"m": "Concrete"}]
-        mortar = td_inflow[{"m": "Mortar"}]
 
-        # concrete: split Residential into residential types by MI weighted floor area
-        # introduce structure dimension to Residential/Commercial by MI weighted floor area,
-        # assign unspecified structure to Industrial/Civil Engineering
+        # split Residential into residential types and introduce the structure dimension to
+        # Residential/Commercial by MI weighted floor area, assign unspecified structure to
+        # Industrial/Civil Engineering
         mass_split = self._concrete_mass_shares()
-        inflow[{"m": "Concrete", "e": "Residential Single-Family"}] = (
-            concrete[{"u": "Residential"}] * mass_split[{"b": "Residential Single-Family"}]
+        inflow[{"e": "Residential Single-Family"}] = (
+            td_inflow[{"u": "Residential"}] * mass_split[{"b": "Residential Single-Family"}]
         )
-        inflow[{"m": "Concrete", "e": "Residential Multi-Family"}] = (
-            concrete[{"u": "Residential"}] * mass_split[{"b": "Residential Multi-Family"}]
+        inflow[{"e": "Residential Multi-Family"}] = (
+            td_inflow[{"u": "Residential"}] * mass_split[{"b": "Residential Multi-Family"}]
         )
-        inflow[{"m": "Concrete", "e": "Commercial"}] = (
-            concrete[{"u": "Commercial"}] * mass_split[{"b": "Commercial"}]
-        )
+        inflow[{"e": "Commercial"}] = td_inflow[{"u": "Commercial"}] * mass_split[{"b": "Commercial"}]
         for item in ("Industrial", "Civil Engineering"):
-            inflow[{"m": "Concrete", "e": item, "s": "Unspecified Structure"}] = concrete[
-                {"u": item}
-            ]
-
-        # mortar: split Residential into residential types by floor area
-        # assign unspecified structure to all end uses
-        res_type_split = self.parameters["residential_type_split"]
-        inflow[{"m": "Mortar", "e": "Residential Single-Family", "s": "Unspecified Structure"}] = (
-            mortar[{"u": "Residential"}] * res_type_split[{"d": "Residential Single-Family"}]
-        )
-        inflow[{"m": "Mortar", "e": "Residential Multi-Family", "s": "Unspecified Structure"}] = (
-            mortar[{"u": "Residential"}] * res_type_split[{"d": "Residential Multi-Family"}]
-        )
-        for item in ("Commercial", "Industrial", "Civil Engineering"):
-            inflow[{"m": "Mortar", "e": item, "s": "Unspecified Structure"}] = mortar[{"u": item}]
+            inflow[{"e": item, "s": "Unspecified Structure"}] = td_inflow[{"u": item}]
 
         self.set_prms_and_compute(stk["td_use"])
 
@@ -200,10 +186,10 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         return floor_area_split * mi / avg_mi
 
     def combine_top_down_and_bottom_up_stocks(self) -> fd.FlodymArray:
-        """Combine the extended top-down stock with the bottom-up concrete stock.
-        For the end uses resolved bottom-up (b), the concrete stock transitions smoothly from
-        the historical top-down to the projected bottom-up stock; Industrial, Civil Engineering
-        and all mortar keep the top-down stock.
+        """Combine the extended top-down stock with the bottom-up stock.
+        For the end uses resolved bottom-up (b), the stock of concrete and mortar transitions
+        smoothly from the historical top-down to the projected bottom-up stock; Industrial and
+        Civil Engineering keep the top-down stock.
         The blend uses the same settings as the top-down stock extrapolation (default
         approaching time and lifetime-dependent initial slope).
         """
@@ -216,7 +202,6 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         reduced_td_stock = td_stock_expanded[
             {
                 **bu_mask,
-                "m": "Concrete",
                 "t": self.dims["h"],
             }
         ]
@@ -235,16 +220,16 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         )
 
         combined_stock = td_stock_expanded.copy()
-        combined_stock[{**bu_mask, "m": "Concrete"}] = blended_stock
+        combined_stock[bu_mask] = blended_stock
         return combined_stock
 
     def adjust_inflow(self, inflow: fd.FlodymArray) -> fd.FlodymArray:
-        """Blend and correct only the inflow of the bottom-up-resolved concrete (b).
-        Industrial, Civil Engineering and all mortar keep the inflow of `td_use`, which was
+        """Blend and correct only the inflow of the bottom-up-resolved end uses (b).
+        Industrial and Civil Engineering keep the inflow of `td_use`, which was
         already blended and corrected in the top-down MFA. Blending it again would continue
         the historical trend a second time.
-        The parent method is applied to the full inflow, as slicing the concrete would drop
-        the material dimension (m). Its result for the top-down parts is discarded.
+        The parent method is applied to the full inflow. Its result for the top-down parts is
+        discarded.
 
         Args:
             inflow: Product inflow resulting from a StockDrivenDSM computation of the
@@ -255,7 +240,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """
         use_inflow = super().adjust_inflow(inflow)
         adjusted_inflow = self.add_constituent_split(self.stocks["td_use"].inflow)
-        bu_mask = {"e": self.dims["b"], "m": "Concrete"}
+        bu_mask = {"e": self.dims["b"]}
         adjusted_inflow[bu_mask] = use_inflow[bu_mask]
         return adjusted_inflow
 

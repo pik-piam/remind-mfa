@@ -57,7 +57,7 @@ def get_bottom_up_system_definition(
         fd.StockDefinition(
             name="bu_use",
             process=None,  # no associated process
-            dim_letters=("t", "r", "b", "s"),
+            dim_letters=("t", "r", "b", "m", "s"),
             subclass=fd.InflowDrivenDSM,
             lifetime_model_class=cfg.model_switches.lifetime_model,
         ),
