@@ -120,7 +120,9 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         floorspace_inflow = clip_negative_arr(stk["floorspace"].inflow)
         concrete_inflow = self.concrete_from_floorspace(floorspace_inflow, self.parameters)
         product_mass_split = self.product_mass_split(self.parameters)
-        mortar_to_concrete_ratio = product_mass_split[{"m": "Mortar"}] / product_mass_split[{"m": "Concrete"}]
+        mortar_to_concrete_ratio = (
+            product_mass_split[{"m": "Mortar"}] / product_mass_split[{"m": "Concrete"}]
+        )
         stk["bu_use"].inflow[{"m": "Concrete"}] = concrete_inflow
         stk["bu_use"].inflow[{"m": "Mortar"}] = concrete_inflow * mortar_to_concrete_ratio
         self.set_prms_and_compute(stk["bu_use"])
@@ -152,7 +154,9 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         inflow[{"e": "Residential Multi-Family"}] = (
             td_inflow[{"u": "Residential"}] * mass_split[{"b": "Residential Multi-Family"}]
         )
-        inflow[{"e": "Commercial"}] = td_inflow[{"u": "Commercial"}] * mass_split[{"b": "Commercial"}]
+        inflow[{"e": "Commercial"}] = (
+            td_inflow[{"u": "Commercial"}] * mass_split[{"b": "Commercial"}]
+        )
         for item in ("Industrial", "Civil Engineering"):
             inflow[{"e": item, "s": "Unspecified Structure"}] = td_inflow[{"u": item}]
 
