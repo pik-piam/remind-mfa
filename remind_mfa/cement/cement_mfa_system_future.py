@@ -65,11 +65,16 @@ class StockDrivenCementMFASystem(CommonMFASystem):
         """
         if "m" in arr.dims:
             return arr
-        # construction_material_split is a split of cement mass; convert to product mass shares
-        product_mass_split = (
-            prm["construction_material_split"] / prm["cement_ratio"]
-        ).get_shares_over("m")
-        return arr * product_mass_split
+        return arr * StockDrivenCementMFASystem.product_mass_split(prm)
+
+    @staticmethod
+    def product_mass_split(prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
+        """Shares of the construction materials (m) in the product mass.
+
+        construction_material_split is a split of cement mass; it is converted to product mass
+        shares with the cement ratio.
+        """
+        return (prm["construction_material_split"] / prm["cement_ratio"]).get_shares_over("m")
 
     def add_constituent_split(self, arr: fd.FlodymArray) -> fd.FlodymArray:
         """Split a product mass array into cement and non-cement (k), if not already resolved.

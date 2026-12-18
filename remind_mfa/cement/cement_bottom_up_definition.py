@@ -57,7 +57,7 @@ def get_bottom_up_system_definition(
         fd.StockDefinition(
             name="bu_use",
             process=None,  # no associated process
-            dim_letters=("t", "r", "b", "s"),
+            dim_letters=("t", "r", "b", "m", "s"),
             subclass=fd.InflowDrivenDSM,
             lifetime_model_class=cfg.model_switches.lifetime_model,
         ),
@@ -73,6 +73,12 @@ def get_bottom_up_system_definition(
 
 
 bottom_up_scenario_parameters = [
+    ExtrapolationDefinition(
+        name="floorspace_net_to_gross",
+        dim_letters=("r", "c"),
+        blending_function="poly_mix",
+        description="Ratio of gross to net floorspace.",
+    ),
     ExtrapolationDefinition(
         name="unoccupied_floorspace_share",
         dim_letters=("r", "c"),
