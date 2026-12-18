@@ -10,7 +10,7 @@ from remind_mfa.steel.steel_mfa_system_future import SteelMFASystem
 from remind_mfa.steel.steel_mfa_system_historical import SteelMFASystemHistorical
 from remind_mfa.steel.steel_definition import get_steel_definition
 from remind_mfa.steel.steel_config import SteelCfg
-from remind_mfa.steel.steel_mappings import SteelDisplayNames
+from remind_mfa.steel.steel_mappings import SteelDisplayNames, SteelEndUseSectors
 from remind_mfa.common.assumptions_doc import add_assumption_doc
 from remind_mfa.common.common_model import CommonModel
 from remind_mfa.steel.steel_definition import scenario_parameters as steel_scn_prm_def
@@ -24,6 +24,7 @@ class SteelModel(CommonModel[SteelCfg]):
     ConfigCls = SteelCfg
     DataExporterCls = SteelDataExporter
     DisplayNamesCls = SteelDisplayNames
+    EndUseSectorsCls = SteelEndUseSectors
     HistoricalMFASystemCls = SteelMFASystemHistorical
     FutureMFASystemCls = SteelMFASystem
     get_definition = staticmethod(get_steel_definition)
@@ -93,7 +94,7 @@ class SteelModel(CommonModel[SteelCfg]):
             * 1.5,
         )
 
-        self.set_hibernation_share(0.3, dim_letter="u", items=["Construction"])
+        self.set_hibernation_share(0.3, dim_letter="u", items=["Buildings", "Infrastructure"])
 
         add_assumption_doc(
             type="ad-hoc fix",
