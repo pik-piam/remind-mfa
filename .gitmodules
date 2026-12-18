@@ -4,3 +4,6 @@
 [submodule "data_in/piam_mappings"]
 	path = data_in/piam_mappings
 	url = git@github.com:pik-piam/piamMappings.git
+[submodule "apptainer/mrmfa"]
+	path = apptainer/mrmfa
+	url = https://github.com/pik-piam/mrmfa.git
