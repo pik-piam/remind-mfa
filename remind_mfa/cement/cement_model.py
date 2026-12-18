@@ -158,6 +158,18 @@ class CementModel(CommonModel[CementCfg]):
             prm["gdppc"][{"t": last_historical_year}]
             * prm["population"][{"t": last_historical_year}]
         )
+        add_assumption_doc(
+            type="model assumption",
+            name="Convergence of the end-use split at saturation to the global mean",
+            description=(
+                "The end-use split of the saturation level is the split of the last historical "
+                "year, blended with its GDP-weighted global mean. Regions with low GDP per capita "
+                "converge to the global mean, regions with high GDP per capita keep their own "
+                "split. The blend weight is the development weight, which falls from 1 to 0 over "
+                "log GDP per capita between the scenario parameters 'development_gdppc_low' and "
+                "'development_gdppc_high'."
+            ),
+        )
         prm["end_use_split_limit"] = blend_regional_with_global_mean(
             regional_values=prm["end_use_split"][{"h": last_historical_year}],
             mean_weights=gdp,
@@ -247,14 +259,15 @@ class CementModel(CommonModel[CementCfg]):
         lifetime_ref = (lifetime_current * gdp).sum_over("r") / gdp.sum_over("r")
 
         add_assumption_doc(
-            type="model switch",
+            type="model assumption",
             name="Lifetime convergence of new age-cohorts",
             value=lifetime_convergence_exponent,
             description=(
-                "New age-cohorts (nature) of a region at the GDP-weighted regional mean lifetime "
-                "of the last historical year are extended by 'lifetime_factor_nature'. The gap of "
-                "other regions to this reference lifetime shrinks by the factor "
-                "1 / lifetime_factor_nature ** n, with n = 3. Lifetimes are never reduced."
+                "The lifetime of new age-cohorts (nature) is extended by 'lifetime_factor_nature' "
+                "for a region at the reference lifetime, the GDP-weighted mean over all regions in "
+                "the last historical year. The gap of other regions to the extended reference "
+                "shrinks by the factor 1 / lifetime_factor_nature ** n, with n the given value. "
+                "Lifetimes are never reduced."
             ),
         )
         return converge_lifetime_factor(

@@ -83,7 +83,7 @@ class SteelMFASystem(CommonMFASystem):
         # reuse: a share of the not hibernating in-use outflow re-enters the stock, capped by the stock inflow
         flw["use => hibernating"][...] = self.compute_hibernation(stk["use"].outflow)
         flw["use => eol_management"][...] = stk["use"].outflow - flw["use => hibernating"]
-        flw["eol_management => reuse"][...] = (flw["use => eol_management"] * prm["reuse_share"]).minimum(stk["use"].inflow)
+        flw["eol_management => reuse"][...] = self.compute_reuse(flw["use => eol_management"], stk["use"].inflow)
         flw["reuse => use"][...] = flw["eol_management => reuse"]
 
         # Pre-use

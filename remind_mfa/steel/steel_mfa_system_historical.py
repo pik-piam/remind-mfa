@@ -20,7 +20,7 @@ class SteelMFASystemHistorical(CommonMFASystem):
         Perform all computations for the MFA system.
         """
         self.fill_trade()
-        self.trade_set.balance(to="maximum")
+        self.balance_historical_trade(to="maximum")
         self.compute_flows()
         self.check_mass_balance()
         self.check_flows(raise_error=False)
@@ -102,7 +102,7 @@ class SteelMFASystemHistorical(CommonMFASystem):
         supplies the remaining metallic input.
         """
         add_assumption_doc(
-            type="expert guess",
+            type="expert estimate",
             name="historical maximum scrap share",
             value=str(self.max_scrap_share),
             description=(

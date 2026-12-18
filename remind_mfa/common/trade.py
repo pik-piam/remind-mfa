@@ -8,6 +8,20 @@ from scipy.stats import gmean, hmean
 import sys
 import flodym as fd
 
+type BalanceTarget = Literal["maximum", "minimum", "imports", "exports", "hmean", "gmean", "amean"]
+"""Global reference to which `Trade.balance` scales imports and exports."""
+
+BALANCE_TARGET_DESCRIPTIONS: dict[BalanceTarget, str] = {
+    "maximum": "the larger of global imports and exports",
+    "minimum": "the smaller of global imports and exports",
+    "imports": "global imports",
+    "exports": "global exports",
+    "hmean": "the harmonic mean of global imports and exports",
+    "gmean": "the geometric mean of global imports and exports",
+    "amean": "the arithmetic mean of global imports and exports",
+}
+"""Plain-language description of each balancing target, for the assumptions docs."""
+
 
 class Trade(RemindMFABaseModel):
     """A TradeModule handles the storing and calculation of trade data for a given MFASystem."""
@@ -51,7 +65,9 @@ class Trade(RemindMFABaseModel):
             exports=self.exports.sum_over(dim_letters),
         )
 
-    def balance(self, to: str = "hmean", mask_scaled: EllipsisType | np.ndarray = Ellipsis):
+    def balance(
+        self, to: BalanceTarget = "hmean", mask_scaled: EllipsisType | np.ndarray = Ellipsis
+    ):
         """
         Balances the trade data to ensure that the global imports and exports are consistent.
         (Market clearing, i.e. global imports = global exports.)
@@ -154,7 +170,7 @@ class Trade(RemindMFABaseModel):
 
     @staticmethod
     def get_reference_trade(
-        global_imports: fd.FlodymArray, global_exports: fd.FlodymArray, to: str = "hmean"
+        global_imports: fd.FlodymArray, global_exports: fd.FlodymArray, to: BalanceTarget = "hmean"
     ):
         if to == "maximum":
             return global_imports.maximum(global_exports)
@@ -216,7 +232,7 @@ class TradeSet(RemindMFABaseModel):
             )
         self.markets[key] = value
 
-    def balance(self, to: str = None):
+    def balance(self, to: BalanceTarget | None = None):
         for trade in self.markets.values():
             trade.balance(to=to) if to is not None else trade.balance()
 

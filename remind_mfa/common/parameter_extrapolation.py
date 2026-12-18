@@ -88,7 +88,9 @@ class ParameterExtrapolation:
         add_assumption_doc(
             type="model switch",
             name=f"Extrapolation of {name}",
-            description=self._description(name, is_specified, endpoint_year, ext_type),
+            description=self._description(
+                name, is_specified, endpoint_year, ext_type, parameter.dims.letters
+            ),
         )
 
         # preserve historical values
@@ -375,14 +377,27 @@ class ParameterExtrapolation:
         is_specified: fd.FlodymArray,
         endpoint_year: Optional[fd.FlodymArray],
         ext_type: Optional[str],
+        input_dim_letters: tuple[str, ...],
     ) -> str:
-        """Short summary of the applied extrapolation; details are in the scenario config."""
+        """Short summary of the applied extrapolation; details are in the scenario config.
+
+        Args:
+            name: Name of the parameter.
+            is_specified: 1 where a scenario target or factor is set, 0 elsewhere.
+            endpoint_year: Target or factor years, None if there are none.
+            ext_type: Extrapolation type, "target" or "factor", None without endpoint years.
+            input_dim_letters: Dimension letters of the parameter before extrapolation, which
+                determine its baseline. Only stated if no scenario data is given.
+        """
         has_scenario = endpoint_year is not None and is_specified.values.any()
         if not has_scenario:
-            return (
-                f"Parameter '{name}' is extended into the future; "
-                "all entries keep their baseline."
-            )
+            if "t" in input_dim_letters:
+                baseline = "following the input trajectory"
+            elif "h" in input_dim_letters:
+                baseline = "constant at the last historical value"
+            else:
+                baseline = "constant at the input value"
+            return f"Parameter '{name}' is extended into the future, {baseline}."
 
         if ext_type == "target":
             mode = "blending to absolute scenario targets"

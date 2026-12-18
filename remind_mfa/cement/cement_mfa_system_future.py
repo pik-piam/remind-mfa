@@ -116,8 +116,8 @@ class StockDrivenCementMFASystem(CommonMFASystem):
                 " This leads to negligible errors in stock and outflow if cement ratio changes."
             ),
         )
-        reuse = (flw["use => eol_management"].sum_over("k") * prm["reuse_share"]).minimum(
-            stk["use"].inflow.sum_over("k")
+        reuse = self.compute_reuse(
+            flw["use => eol_management"].sum_over("k"), stk["use"].inflow.sum_over("k")
         )
         flw["eol_management => reuse"][...] = reuse * self.constituent_split()
         flw["reuse => use"][...] = flw["eol_management => reuse"]

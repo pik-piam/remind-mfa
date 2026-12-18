@@ -73,10 +73,10 @@ class StockExtrapolation(RemindMFABaseModel):
         if self.do_gdppc_accumulation:
             add_assumption_doc(
                 type="model assumption",
-                name="Usage of cumulative GDP per capita",
+                name="Running maximum of GDP per capita",
                 description=(
-                    "Accumulated GDPpc is used for stock extrapolation to prevent "
-                    "stock shrink in times of decreasing GDPpc. "
+                    "The stock extrapolation uses the highest GDP per capita reached so far, so "
+                    "that stocks do not shrink in times of decreasing GDP per capita."
                 ),
             )
             self.gdppc = self.gdppc.apply(np.maximum.accumulate, kwargs=dict(axis=0))
@@ -119,6 +119,16 @@ class StockExtrapolation(RemindMFABaseModel):
                 Bound(var_name="growth_rate", lower_bound=0, upper_bound=np.inf),
             ],
         )
+        add_assumption_doc(
+            type="model assumption",
+            name="GDP-weighted common stock regression",
+            description=(
+                "Historical per-capita in-use stocks of all regions are regressed jointly over "
+                "log GDP per capita for each end use, each region weighted by its share in global "
+                "GDP. The saturation level is set by the scenario parameter saturation_level; the "
+                "growth rate is non-negative."
+            ),
+        )
         self.extrapolation = self.cfg.stock_extrapolation_class(
             data_to_extrapolate=self.historical_stocks_pc.values,
             predictor_values=self.predictor,
@@ -143,13 +153,13 @@ class StockExtrapolation(RemindMFABaseModel):
         )
         add_assumption_doc(
             type="model assumption",
-            name="Non-negative growth rate of the regional stock regression",
+            name="Regional adaptation of the stock regression",
             description=(
-                "Like the common regression, the region-specific adaptation of the stock "
-                "regression keeps the growth rate non-negative: the regional regression curves of "
-                "per-capita stocks do not decrease with growing GDP per capita. Where matching a "
-                "historical decline would need a negative growth rate, the regional curve is flat "
-                "instead."
+                "The regression parameters are adapted per region to fit its historical stocks, "
+                "with a penalty on deviations from the common regression. The growth rate stays "
+                "non-negative, so the regional curves of per-capita stocks do not decrease with "
+                "growing GDP per capita. Where matching a historical decline would need a negative "
+                "growth rate, the regional curve is flat instead."
             ),
         )
 
@@ -213,22 +223,17 @@ class StockExtrapolation(RemindMFABaseModel):
                 )
                 stock_approaching_time = 50
                 add_assumption_doc(
-                    type="integer number",
-                    name="years for blending to regression",
+                    type="model assumption",
+                    name="Critically damped blend of in-use stocks",
                     value=stock_approaching_time,
                     description=(
-                        "Number of years for the blending from historical to regressed in-use stocks. "
-                        "Governs the damping parameter k."
+                        "Per-capita in-use stocks are blended smoothly from the historical trend to "
+                        "the regression with a critically damped blend. The historical trend is "
+                        "taken over the last 1 to 10 years, fewer for longer lifetimes. The value is the "
+                        "approaching time in years."
                     ),
                 )
                 stocks_pc_out[...] = blender.blend(stock_approaching_time)
-                add_assumption_doc(
-                    type="model assumption",
-                    name="Usage of critically damped blend",
-                    description=(
-                        "Critically damped blending is used to smoothly transition from historical trends to the extrapolation."
-                    ),
-                )
             case "shift_zeroth_order":
                 # match last point by adding the difference between the last historical point and the
                 # corresponding prediction
