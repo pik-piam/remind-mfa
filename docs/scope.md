@@ -1,25 +1,57 @@
 # Scope
 
-REMIND-MFA features models for three basic material categories: steel, plastics, and cement. It projects future scenarios of social metabolisms of basic materials in 12 regions covering the whole world until the year 2100, in single-year time steps. There is also a model variant, which further refines the two European regions, resulting in a total of 21 world regions.
+REMIND-MFA features models for three basic materials: plastics, steel, and cement. It projects future scenarios of the material cycles of these materials for the whole world.
 
-The region definitions are given in the following table:
+The following description is adapted from Section 2.1 of the REMIND-MFA preprint ([Dürrwächter et al., 2026](https://doi.org/10.21203/rs.3.rs-11566180/v1), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+## Regional resolution
+
+REMIND-MFA can be run with country-level resolution (249 countries) or arbitrary regional aggregations thereof. All input data is processed at country level and aggregated to the chosen regions based on a single mapping file (see [Input data](input_data.md)); the MFA itself is agnostic to the regional aggregation. The region mapping is selected with the configuration key `input.region_mapping`. Currently available are:
+
+| Region mapping | Description |
+|----------------|-------------|
+| `h12` (default) | The 12-region aggregation of the REMIND integrated assessment model. Model results were validated at this level. |
+| `eu21` | A variant of `h12` which further refines the two European regions, resulting in a total of 21 world regions. |
+| `gtap155` | 155 regions based on the regions of the GTAP database [@GTAPregions], many of which are single countries. Each region lies within one `eu21` and one `h12` region. |
+| `iso249` | Country-level resolution. Since input data availability is limited for some countries, results at this resolution should be used with caution. |
+
+## Temporal resolution
+
+REMIND-MFA runs with annual resolution. The future time horizon is set with the configuration key `model_switches.end_future`; the default is 2100, and the model can be extended to 2150 without additional effort.
+The historical start year differs by material and is set to capture a good representation of the historical in-use stock build-up: for the older and more long-lived materials, cement and steel, it is 1880 and 1900, respectively, whereas for the more recent plastics with less long-lived stock, it is 1950. The last historical year depends on the available data. The default values are:
+
+| Model | First historical year | Last historical year |
+|-------|-----------------------|----------------------|
+| Plastics | 1950 | 2024 |
+| Steel | 1900 | 2022 |
+| Cement | 1880 | 2025 |
+
+They are set with the configuration keys `model_switches.start_historical` and `model_switches.end_historical` in the model-specific sections of `config/default.toml`.
+
+## Other dimensions
+
+Apart from the region and time dimensions, in-use stocks and adjacent flows are split by the category of end-use product they are contained in during use, such as vehicles or buildings. Further material-specific disaggregations are described on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models, such as polymer for plastics or the distinction between concrete and mortar for cement.
+
+## Region definitions
+
+The definitions of the REMIND 12 regions (`h12`) are given in the following table:
 
 | Code | Name | Full list of countries |
 |------|------|------------------------|
 | CAZ | Canada, NZ, Australia | Canada, Australia, New Zealand, Heard & McDonald Islands, St. Pierre & Miquelon |
 | CHA | China | China, Hong Kong, Macau, Taiwan |
-| EUR | EU 28 | Austria, Belgium, Bulgaria, Cyprus, Czechia, Germany, Denmark, Spain, Estonia, Finland, France, Faroe Islands, United Kingdom, Gibraltar, Greece, Greenland, Hungary, Isle of Man, Ireland, Italy, Jersey, Lithuania, Luxembourg, Latvia, Malta, Netherlands, Poland, Portugal, Romania, Slovakia, Slovenia, Sweden |
+| EUR | EU 28 | Aland Islands, Austria, Belgium, Bulgaria, Cyprus, Czechia, Germany, Denmark, Spain, Estonia, Finland, France, Faroe Islands, United Kingdom, Guernsey, Gibraltar, Greece, Croatia, Hungary, Isle of Man, Ireland, Italy, Jersey, Lithuania, Luxembourg, Latvia, Malta, Netherlands, Poland, Portugal, Romania, Slovakia, Slovenia, Sweden |
 | IND | India | India |
 | JPN | Japan | Japan |
-| LAM | Latin America and the Caribbean | Aruba, Anguilla, Argentina, Antigua & Barbuda, Bahamas, Belize, Bermuda, Bolivia, Brazil, Barbados, Chile, Colombia, Costa Rica, Cuba, Cayman Islands, Dominica, Dominican Republic, Ecuador, Falkland Islands, Guadeloupe, Grenada, Guatemala, French Guiana, Guyana, Honduras, Haiti, Jamaica, St. Kitts & Nevis, St. Lucia, Mexico, Montserrat, Martinique, Nicaragua, Panama, Peru, Paraguay, El Salvador, Suriname, Turks & Caicos Islands, Trinidad & Tobago, Uruguay, St. Vincent & Grenadines, Venezuela, British Virgin Islands, U.S. Virgin Islands, Puerto Rico, U.S. Virgin Islands |
+| LAM | Latin America and the Caribbean | Aruba, Anguilla, Argentina, Antarctica, Antigua & Barbuda, Bonaire, Sint Eustatius & Saba, Bahamas, St. Barthélemy, Belize, Bermuda, Bolivia, Brazil, Barbados, Bouvet Island, Chile, Colombia, Costa Rica, Cuba, Curaçao, Cayman Islands, Dominica, Dominican Republic, Ecuador, Falkland Islands, Guadeloupe, Grenada, Guatemala, French Guiana, Guyana, Honduras, Haiti, Jamaica, St. Kitts & Nevis, St. Lucia, St. Martin (French part), Mexico, Montserrat, Martinique, Nicaragua, Panama, Peru, Puerto Rico, Paraguay, South Georgia & South Sandwich Islands, El Salvador, Suriname, Sint Maarten (Dutch part), Turks & Caicos Islands, Trinidad & Tobago, Uruguay, St. Vincent & Grenadines, Venezuela, British Virgin Islands, U.S. Virgin Islands |
 | MEA | Middle East, North Africa, Central Asia | United Arab Emirates, Bahrain, Algeria, Egypt, Western Sahara, Iran, Iraq, Israel, Jordan, Kuwait, Lebanon, Libya, Morocco, Oman, Palestinian Territories, Qatar, Saudi Arabia, Sudan, Syria, Tunisia, Yemen |
-| NEU | Non-EU28 Europe | Albania, Andorra, Bosnia & Herzegovina, Switzerland, Guernsey, Croatia, Iceland, Liechtenstein, Monaco, North Macedonia, Montenegro, Norway, Nauru, Svalbard & Jan Mayen, San Marino, St. Pierre & Miquelon, Serbia, Turkey, Vatican City |
-| OAS | Other Asia | Afghanistan, American Samoa, Bangladesh, Brunei, Bhutan, Cocos (Keeling) Islands, Cook Islands, Christmas Island, Fiji, Micronesia (Federated States of), Guam, Indonesia, Cambodia, Kiribati, South Korea, Laos, Sri Lanka, Maldives, Marshall Islands, Myanmar (Burma), Mongolia, Northern Mariana Islands, Malaysia, New Caledonia, Norfolk Island, Niue, Nepal, Pakistan, Pitcairn Islands, Philippines, Palau, Papua New Guinea, North Korea, French Polynesia, Singapore, Solomon Islands, Thailand, Tokelau, Timor-Leste, Tonga, Tuvalu, Vietnam, Vanuatu, Wallis & Futuna, Samoa |
+| NEU | Non-EU28 Europe | Albania, Andorra, Bosnia & Herzegovina, Switzerland, Greenland, Iceland, Liechtenstein, Monaco, North Macedonia, Montenegro, Norway, Svalbard & Jan Mayen, San Marino, Serbia, Turkey, Vatican City |
+| OAS | Other Asia | Afghanistan, American Samoa, French Southern Territories, Bangladesh, Brunei, Bhutan, Cocos (Keeling) Islands, Cook Islands, Christmas Island, Fiji, Micronesia (Federated States of), Guam, Indonesia, British Indian Ocean Territory, Cambodia, Kiribati, South Korea, Laos, Sri Lanka, Maldives, Marshall Islands, Myanmar (Burma), Mongolia, Northern Mariana Islands, Malaysia, New Caledonia, Norfolk Island, Niue, Nepal, Nauru, Pakistan, Pitcairn Islands, Philippines, Palau, Papua New Guinea, North Korea, French Polynesia, Singapore, Solomon Islands, Thailand, Tokelau, Timor-Leste, Tonga, Tuvalu, U.S. Minor Outlying Islands, Vietnam, Vanuatu, Wallis & Futuna, Samoa |
 | REF | Countries from the Reforming Economies of the Former Soviet Union | Armenia, Azerbaijan, Belarus, Georgia, Kazakhstan, Kyrgyzstan, Moldova, Russia, Tajikistan, Turkmenistan, Ukraine, Uzbekistan |
-| SSA | Sub-Saharan Africa | Angola, Benin, Botswana, Burkina Faso, Burundi, Cameroon, Cape Verde, Central African Republic, Chad, Comoros, Congo-Brazzaville, Congo-Kinshasa, Côted'Ivoire, Djibouti, Equatorial Guinea, Eritrea, Eswatini, Ethiopia, Gabon, Gambia, Ghana, Guinea, Guinea-Bissau, Kenya, Lesotho, Liberia, Madagascar, Malawi, Mali, Mauritania, Mauritius, Mozambique, Namibia, Niger, Nigeria, Réunion, Rwanda, São Tomé & Príncipe, Senegal, Sierra Leone, Somalia, South Africa, South Sudan, Sudan, Tanzania, Togo, Uganda, Zambia, Zimbabwe |
+| SSA | Sub-Saharan Africa | Angola, Benin, Botswana, Burkina Faso, Burundi, Cameroon, Cape Verde, Central African Republic, Chad, Comoros, Congo-Brazzaville, Congo-Kinshasa, Côte d'Ivoire, Djibouti, Equatorial Guinea, Eritrea, Eswatini, Ethiopia, Gabon, Gambia, Ghana, Guinea, Guinea-Bissau, Kenya, Lesotho, Liberia, Madagascar, Malawi, Mali, Mauritania, Mauritius, Mayotte, Mozambique, Namibia, Niger, Nigeria, Réunion, Rwanda, São Tomé & Príncipe, Senegal, Seychelles, Sierra Leone, Somalia, South Africa, South Sudan, St. Helena, Ascension & Tristan da Cunha, Tanzania, Togo, Uganda, Zambia, Zimbabwe |
 | USA | USA | USA |
 
-The variant splits the European regions further:
+The 21-region variant (`eu21`) splits the European regions further:
 
 | EU21 region | H12 region | Tentative meaning of name  | Full list of countries |
 |-------------|------------|----------------------------|------------------------|

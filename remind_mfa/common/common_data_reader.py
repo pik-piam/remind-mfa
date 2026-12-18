@@ -1,56 +1,70 @@
 import glob
 import os
 import tarfile
-import warnings
+import logging
+from os import PathLike
 from pathlib import Path
 
 import flodym as fd
 import pandas as pd
 
-from remind_mfa.common.common_config import CommonCfg
+from remind_mfa.common.common_config import CommonCfg, TimeHorizon
 from remind_mfa.common.common_definition import RemindMFADefinition
-from remind_mfa.common.common_mappings import CommonDimensionFiles
-from remind_mfa.common.helpers import module_from_prefix, prefix_from_module
+from remind_mfa.common.helpers import prefix_from_module
+
+TIME_LETTER = "t"
+HISTORICAL_TIME_LETTER = "h"
+TIME_LETTERS = (TIME_LETTER, HISTORICAL_TIME_LETTER)
+"""Letters of the time dimensions, which follow from the configured time horizon."""
 
 
 class CommonDataReader(fd.CompoundDataReader):
-
-    # Documentation-source files bundled in the tgz that belong in this repo's docs/
-    # folder rather than in the input-data folder.
-    DOC_SOURCE_FILES = {"mrmfa_sources.bib", "mrmfa_sources.csv"}
 
     # Suffixes (before the ".tgz") distinguishing the two archive kinds produced by madrat:
     # the main input-data archive and the (optional) validation-data archive.
     MFA_SUFFIX = "_mfa"
     VALIDATION_SUFFIX = "_validationmfa"
 
+    parameter_reader: "MadratParameterReader"
+
     def __init__(
         self,
         cfg: CommonCfg,
         definition: RemindMFADefinition,
-        dimension_file_mapping: CommonDimensionFiles,
         allow_missing_values: bool = False,
         allow_extra_values: bool = False,
     ):
         self._input_cfg = cfg.input
-        self.dimension_file_mapping = dimension_file_mapping
         self.model_class = cfg.model
-        self.input_data_path = cfg.input.input_data_path
+        self.input_data_path = Path(cfg.input.input_data_path)
         self.input_data_revision = cfg.input.input_data_revision
         self.region_mapping = cfg.input.region_mapping
         self.force_extract = cfg.input.force_extract_tgz
+        self.time_horizon = cfg.model_switches.time_horizon
         self.definition = definition
         self.allow_missing_values = allow_missing_values
         self.allow_extra_values = allow_extra_values
         self.prepare_input_readers()
 
     @property
-    def shared_parameter_path(self) -> str:
-        return os.path.join(self.input_data_path, "input_data")
+    def parameters_path(self) -> Path:
+        return self.input_data_path / "parameters"
 
     @property
-    def validation_path(self) -> str:
-        return os.path.join(self.input_data_path, "validation")
+    def legacy_parameters_path(self) -> Path:
+        return self.input_data_path / "legacy" / "input_data"
+
+    @property
+    def region_mappings_path(self) -> Path:
+        return self.input_data_path / "piam_mappings" / "regional"
+
+    @property
+    def validation_path(self) -> Path:
+        return self.input_data_path / "validation"
+
+    @property
+    def dimensions_path(self) -> Path:
+        return self.input_data_path / "dimensions" / self.model_class
 
     @property
     def rev_filename(self) -> str:
@@ -60,30 +74,29 @@ class CommonDataReader(fd.CompoundDataReader):
     def regions_filename(self) -> str:
         return "regions.txt"
 
-    def get_material_dimension_path(self, material: str) -> str:
-        return os.path.join(self.input_data_path, "dimensions", material)
-
     def prepare_input_readers(self):
         # prepare directory for extracted input data
-        os.makedirs(self.shared_parameter_path, exist_ok=True)
+        self.parameters_path.mkdir(parents=True, exist_ok=True)
 
         # extract tar file if needed
-        if self.extraction_needed(self.shared_parameter_path):
-            self.extract_tar_file(self.shared_parameter_path)
+        if self.extraction_needed(self.parameters_path):
+            self.extract_tar_file(self.parameters_path)
 
         # extract the matching validation archive (optional; warns if not found)
         if self.extraction_needed(self.validation_path):
             self.extract_validation_tar_file(self.validation_path)
 
         # dimensions
-        dimension_files = self.get_dimension_dict(self.shared_parameter_path)
+        dimension_files = self.get_dimension_files()
         dimension_reader = CommonDimensionReader(dimension_files)
 
         # parameters
-        parameter_files = self.get_parameter_dict(self.shared_parameter_path)
-        self.validate_parameter_files(parameter_files)
+        parameter_files = self.get_parameter_files()
+        input_label = f"revision {self.input_data_revision}, region mapping {self.region_mapping}"
         parameter_reader = MadratParameterReader(
             parameter_files,
+            time_horizon=self.time_horizon,
+            input_label=input_label,
             allow_extra_values=self.allow_extra_values,
             allow_missing_values=self.allow_missing_values,
         )
@@ -91,22 +104,21 @@ class CommonDataReader(fd.CompoundDataReader):
         super().__init__(dimension_reader=dimension_reader, parameter_reader=parameter_reader)
 
     @staticmethod
-    def read_text_file(path: str) -> str | None:
+    def read_text_file(path: str | os.PathLike[str]) -> str | None:
         if not os.path.exists(path):
             return None
         with open(path, "r") as f:
             return f.read().strip()
 
     @staticmethod
-    def write_text_file(path: str, value: str):
+    def write_text_file(path: str | os.PathLike[str], value: str):
         with open(path, "w") as f:
             f.write(value)
 
     @classmethod
     def parse_archive_name(cls, filename: str, suffix: str = MFA_SUFFIX) -> tuple[str, str]:
         stem = os.path.basename(filename)
-        if stem.endswith(".tgz"):
-            stem = stem[: -len(".tgz")]
+        stem = stem.removesuffix(".tgz")
 
         if not stem.startswith("rev") or not stem.endswith(suffix):
             raise ValueError(
@@ -129,11 +141,11 @@ class CommonDataReader(fd.CompoundDataReader):
 
         return rev, regions
 
-    def extraction_needed(self, material_parameter_path: str) -> bool:
+    def extraction_needed(self, parameters_path: Path) -> bool:
         if self.force_extract:
             return True
-        rev_path = os.path.join(material_parameter_path, self.rev_filename)
-        regions_path = os.path.join(material_parameter_path, self.regions_filename)
+        rev_path = parameters_path / self.rev_filename
+        regions_path = parameters_path / self.regions_filename
         current_rev = self.read_text_file(rev_path)
         current_regions = self.read_text_file(regions_path)
         return current_rev != self.input_data_revision or current_regions != self.region_mapping
@@ -171,13 +183,8 @@ class CommonDataReader(fd.CompoundDataReader):
             )
         return matches[0]
 
-    def extract_tar_file(self, material_parameter_path: str):
-        """Extracts the matching tgz into the shared input_data folder and stores rev/regions metadata.
-
-        Documentation-source files (see ``DOC_SOURCE_FILES``) are routed into this repo's
-        ``docs/`` folder instead of the input-data folder, so they stay in sync with the
-        selected input-data revision.
-        """
+    def extract_tar_file(self, parameters_path: Path):
+        """Extracts the matching tgz into the shared input_data folder and stores rev/regions metadata."""
         if not os.path.isdir(self._input_cfg.resolved_madrat_output_path):
             raise FileNotFoundError(
                 f"MADRAT output path '{self._input_cfg.resolved_madrat_output_path}' does not exist. It is required to extract the "
@@ -187,9 +194,9 @@ class CommonDataReader(fd.CompoundDataReader):
             )
 
         tgz_path = self.get_target_tgz_path(self.MFA_SUFFIX)
-        self._extract_and_record(tgz_path, material_parameter_path, route_docs=True)
+        self._extract_and_record(tgz_path, parameters_path)
 
-    def extract_validation_tar_file(self, validation_path: str):
+    def extract_validation_tar_file(self, validation_path: Path):
         """Extracts the validation tgz matching the configured revision/region into ``validation_path``.
 
         The validation archive is optional: if no archive matching the current input-data
@@ -201,7 +208,7 @@ class CommonDataReader(fd.CompoundDataReader):
         except ValueError:
             madrat_output_path = None
         if not madrat_output_path or not os.path.isdir(madrat_output_path):
-            warnings.warn(
+            logging.warning(
                 "No MADRAT output path available to extract the validation archive "
                 f"(revision={self.input_data_revision}, region_mapping={self.region_mapping}). "
                 "Validation data will not be available.",
@@ -211,7 +218,7 @@ class CommonDataReader(fd.CompoundDataReader):
 
         matches = self.find_target_tgz_paths(self.VALIDATION_SUFFIX)
         if not matches:
-            warnings.warn(
+            logging.warning(
                 "No validation tgz archive found in "
                 f"'{self._input_cfg.resolved_madrat_output_path}' for revision="
                 f"{self.input_data_revision}, region_mapping={self.region_mapping} "
@@ -227,98 +234,93 @@ class CommonDataReader(fd.CompoundDataReader):
                 f"{[os.path.basename(match) for match in matches]}"
             )
 
-        self._extract_and_record(
-            matches[0], validation_path, route_docs=False, suffix=self.VALIDATION_SUFFIX
-        )
+        self._extract_and_record(matches[0], validation_path, suffix=self.VALIDATION_SUFFIX)
 
     def _extract_and_record(
         self,
         tgz_path: str,
-        target_path: str,
-        route_docs: bool,
+        target_path: Path,
         suffix: str = MFA_SUFFIX,
     ):
-        """Extract ``tgz_path`` into ``target_path`` and record its rev/regions metadata there.
-
-        If ``route_docs`` is set, documentation-source files (see ``DOC_SOURCE_FILES``) are
-        flattened into this repo's ``docs/`` folder instead of ``target_path``.
-        """
-        os.makedirs(target_path, exist_ok=True)
-
-        docs_path = Path(__file__).resolve().parents[2] / "docs"
-        if route_docs:
-            os.makedirs(docs_path, exist_ok=True)
+        """Extract ``tgz_path`` into ``target_path`` and record its rev/regions metadata there."""
+        logging.info(f"Extracting new input data from {tgz_path} into {target_path}...")
+        target_path.mkdir(parents=True, exist_ok=True)
 
         with tarfile.open(tgz_path, "r:gz") as tar:
-            for member in tar.getmembers():
-                if route_docs and os.path.basename(member.name) in self.DOC_SOURCE_FILES:
-                    # flatten so the file lands directly as docs/<basename>
-                    member.name = os.path.basename(member.name)
-                    tar.extract(member, path=docs_path)
-                else:
-                    tar.extract(member, path=target_path)
+            tar.extractall(target_path)
 
         rev, regions = self.parse_archive_name(os.path.basename(tgz_path), suffix)
         self.write_text_file(os.path.join(target_path, self.rev_filename), rev)
         self.write_text_file(os.path.join(target_path, self.regions_filename), regions)
 
-    def validate_parameter_files(self, parameter_files: dict[str, str]):
-        """Validate that all expected parameter files for the selected model exist."""
-        missing = [
-            (name, path) for name, path in parameter_files.items() if not os.path.exists(path)
-        ]
+    def _validate_files(self, kind: str, files: dict[str, str | os.PathLike[str]]):
+        missing = {name: path for name, path in files.items() if not Path(path).exists()}
         if missing:
             raise FileNotFoundError(
-                f"Missing parameter files in shared input_data folder '{self.shared_parameter_path}' for model "
-                f"'{self.model_class}': { [f'{name} -> {os.path.basename(path)}' for name, path in missing]}"
+                f"Missing {kind} files for model "
+                f"'{self.model_class.value}': { [f'{name} -> {path!r}' for name, path in missing.items()]}"
             )
 
-        for filepath in parameter_files.values():
-            filename = os.path.basename(filepath)
-            if "_" not in filename:
-                raise ValueError(
-                    f"Unexpected filename format: {filename}. "
-                    "Must have form of 'prefix_parametername.cs4r'"
-                )
-            prefix = filename.split("_")[0]
-            try:
-                material = module_from_prefix(prefix)
-            except ValueError as e:
-                raise ValueError(f"Unexpected prefix '{prefix}' in filename '{filename}'.") from e
-            if material != self.model_class:
-                raise ValueError(
-                    f"Parameter file '{filename}' does not belong to selected model '{self.model_class}'."
-                )
+    def read_dimension(self, definition: fd.DimensionDefinition) -> fd.Dimension:
+        """Build the time dimensions from the configured time horizon, read the others from files."""
+        if definition.letter == TIME_LETTER:
+            years = self.time_horizon.years
+        elif definition.letter == HISTORICAL_TIME_LETTER:
+            years = self.time_horizon.historical_years
+        else:
+            return super().read_dimension(definition)
+        return fd.Dimension(
+            name=definition.name,
+            letter=definition.letter,
+            items=list(years),
+            dtype=definition.dtype,
+        )
 
-    def get_dimension_dict(self, material_parameter_path: str) -> dict[str, str]:
-        material_dimension_path = self.get_material_dimension_path(self.model_class)
+    def read_parameters(
+        self, parameter_definitions: list[fd.ParameterDefinition], dims: fd.DimensionSet
+    ) -> dict[str, fd.Parameter]:
+        parameters = super().read_parameters(parameter_definitions, dims)
+        self.parameter_reader.check_start_of_time_horizon()
+        return parameters
 
-        dimension_files: dict[str, str] = {}
+    def get_dimension_files(self) -> dict[str, str | os.PathLike[str]]:
+        dimension_files: dict[str, str | os.PathLike[str]] = {}
         for dimension in self.definition.dimensions:
-            dimension_filename = self.dimension_file_mapping[dimension.name]
-            dimension_files[dimension.name] = os.path.join(
-                material_dimension_path, f"{dimension_filename}.csv"
-            )
-        # Special case for Region dimensions
-        if "Region" in dimension_files:
-            regionmapping_path = os.path.join(material_parameter_path, "regionmapping.csv")
-            if not os.path.exists(regionmapping_path):
-                raise FileNotFoundError(
-                    f"No regionmapping.csv found in shared input_data folder {material_parameter_path}"
-                )
-            dimension_files["Region"] = regionmapping_path
+            if dimension.letter in TIME_LETTERS:
+                # The time dimensions have no file, they follow from the configured time horizon
+                continue
+            elif dimension.name == "Region":
+                # Special case for Region: it is read from the parameters folder, not the dimensions folder
+                dimension_path = self.parameters_path / "regionmapping.csv"
+            else:
+                dimension_filename = dimension.name.lower().replace(" ", "_").replace("-", "_")
+                dimension_path = self.dimensions_path / f"{dimension_filename}.csv"
 
+            dimension_files[dimension.name] = dimension_path
+
+        self._validate_files("dimension", dimension_files)
         return dimension_files
 
-    def get_parameter_dict(self, material_parameter_path: str) -> dict[str, str]:
-        material_prefix = prefix_from_module(self.model_class)
-        parameter_files: dict[str, str] = {}
+    def get_parameter_files(self) -> dict[str, str | os.PathLike[str]]:
+        model_prefix = prefix_from_module(self.model_class)
+        parameter_files: dict[str, str | os.PathLike[str]] = {}
+        legacy_files = ()
         for parameter in self.definition.parameters:
-            material_specific_file = os.path.join(
-                material_parameter_path, f"{material_prefix}_{parameter.name}.cs4r"
-            )
-            parameter_files[parameter.name] = material_specific_file
+            model_specific_file = self.parameters_path / f"{model_prefix}_{parameter.name}.cs4r"
+            legacy_file = self.legacy_parameters_path / f"{model_prefix}_{parameter.name}.cs4r"
 
+            if not model_specific_file.exists() and legacy_file.exists():
+                legacy_files += (parameter.name,)
+                parameter_files[parameter.name] = legacy_file
+            else:
+                parameter_files[parameter.name] = model_specific_file
+        if legacy_files:
+            logging.warning(
+                f"Parameter files for parameters {legacy_files} not found. Using legacy files instead.",
+                stacklevel=2,
+            )
+
+        self._validate_files("parameter", parameter_files)
         return parameter_files
 
 
@@ -338,26 +340,160 @@ class CommonDimensionReader(fd.CSVDimensionReader):
             return super().read_dimension(definition)
 
 
+class InputHorizonError(ValueError):
+    """The input data does not cover the configured time horizon."""
+
+
 class MadratParameterReader(fd.CSVParameterReader):
     """
     Custom parameter reader for .cs4r files that extracts header and skiprows information from the file.
+
+    Parameters with a time dimension are fitted to the configured time horizon: years outside of
+    their time dimension are dropped, so that input data covering a longer period can be used.
+    The data must however reach the end of the time dimension without gaps after the historical
+    period, as the reader does not extrapolate.
     Everything else inherited from flodym.CSVParameterReader.
+
+    Args:
+        parameter_files: Mapping of parameter names to file paths.
+        time_horizon: Configured time horizon.
+        input_label: Description of the configured input data, used in error messages.
+        allow_missing_values: Whether to allow missing values in the data.
+        allow_extra_values: Whether to allow rows with items not present in the dimensions.
     """
 
-    def read_parameter_values(self, parameter_name: str, dims):
-        self.pre_read_parameter_values(parameter_name)
-        return super().read_parameter_values(parameter_name, dims)
+    TIME_COLUMN = "Time"
+    """Column of the years in .cs4r files, also of parameters on the historical time dimension."""
 
-    def pre_read_parameter_values(self, parameter_name: str):
-        """Extract header and skiprows from .cs4r file and set read_csv_kwargs accordingly."""
+    def __init__(
+        self,
+        parameter_files: dict[str, str | os.PathLike[str]],
+        time_horizon: TimeHorizon,
+        input_label: str | None = None,
+        allow_missing_values: bool = False,
+        allow_extra_values: bool = False,
+    ):
+        super().__init__(
+            parameter_files,
+            allow_missing_values=allow_missing_values,
+            allow_extra_values=allow_extra_values,
+        )
+        self.time_horizon = time_horizon
+        self.input_label = input_label
+        self.first_years: dict[str, int] = {}
+        """First year of the data of each parameter with a time dimension read so far."""
+
+    def read_parameter_values(self, parameter_name: str, dims: fd.DimensionSet) -> fd.Parameter:
         if self.parameter_filenames is None:
             raise ValueError("No parameter files specified.")
-        datasets_path = self.parameter_filenames[parameter_name]
-        header, skiprows = self.extract_cs4r_info(datasets_path)
-        self.read_csv_kwargs = {"names": header, "skiprows": skiprows}
+        path = self.parameter_filenames[parameter_name]
+        header, skiprows = self.extract_cs4r_info(path)
+        data = pd.read_csv(path, names=header, skiprows=skiprows)
+        time = self.time_dimension(dims)
+        if time is not None:
+            data = self.fit_to_time_dimension(parameter_name, data, time)
+        return fd.Parameter.from_df(
+            dims=dims,
+            name=parameter_name,
+            df=data,
+            allow_missing_values=self.allow_missing_values,
+            allow_extra_values=self.allow_extra_values,
+        )
+
+    def time_dimension(self, dims: fd.DimensionSet) -> fd.Dimension | None:
+        """Time dimension among the given dimensions, if any."""
+        letters = [letter for letter in TIME_LETTERS if letter in dims.letters]
+        return dims[letters[0]] if letters else None
+
+    def fit_to_time_dimension(
+        self, parameter_name: str, data: pd.DataFrame, time: fd.Dimension
+    ) -> pd.DataFrame:
+        """Check that the data reaches the end of its time dimension and drop the years outside.
+
+        Args:
+            parameter_name: Name of the parameter, used in error messages.
+            data: Parameter data in long format, with one column per dimension.
+            time: Time dimension of the parameter.
+
+        Returns:
+            The data of the years of the time dimension, with the year column named after it.
+        """
+        year_column = next(
+            (c for c in data.columns if c in (time.name, time.letter, self.TIME_COLUMN)), None
+        )
+        if year_column is None:
+            # nothing to fit, flodym reports the missing dimension column
+            return data
+        data = data.rename(columns={year_column: time.name})
+        years = data[time.name]
+        required_years = {year for year in time.items if year >= self.time_horizon.end_historical}
+        missing_years = sorted(required_years - set(years))
+        if missing_years:
+            raise InputHorizonError(
+                self._end_error_message(parameter_name, int(years.max()), time, missing_years)
+            )
+        data = data[years.isin(time.items)]
+        self.first_years[parameter_name] = int(data[time.name].min())
+        return data
+
+    def check_start_of_time_horizon(self):
+        """Check that the input data read so far starts with the historical period.
+
+        Single parameters may start later, but not all of them: the model would take the years
+        without any data as years of zero production, population etc.
+        """
+        if not self.first_years:
+            return
+        first_year = min(self.first_years.values())
+        if first_year > self.time_horizon.start_historical:
+            raise InputHorizonError(
+                "The historical period starts in model_switches.start_historical = "
+                f"{self.time_horizon.start_historical}, but no input parameter has data before "
+                f"{first_year}. Raise model_switches.start_historical to {first_year}, or use "
+                f"input data that starts earlier{self._current_input}."
+            )
+
+    @property
+    def _current_input(self) -> str:
+        return f" (currently {self.input_label})" if self.input_label else ""
+
+    def _end_error_message(
+        self, parameter_name: str, last_year: int, time: fd.Dimension, missing_years: list[int]
+    ) -> str:
+        end_year = time.items[-1]
+        if time.letter == HISTORICAL_TIME_LETTER:
+            switch = "model_switches.end_historical"
+            expectation = (
+                f"the historical period ends in {switch} = {end_year}. The future is modelled "
+                "from the last historical year on, so historical inputs must reach it"
+            )
+            remedy = "Use input data with a longer historical period"
+        else:
+            switch = "model_switches.end_future"
+            expectation = (
+                f"the model runs until {switch} = {end_year}. Inputs on the time dimension must "
+                "cover the future, remind-mfa does not extrapolate them"
+            )
+            remedy = (
+                f"Build the input archive with mrmfa fullMFA(end_future = {end_year}) and select "
+                "it via input.input_data_revision"
+            )
+        if last_year < end_year:
+            problem = f"ends in {last_year}"
+            alternative = f", or lower {switch} to {last_year}"
+        else:
+            shown = ", ".join(str(year) for year in missing_years[:10])
+            more = f" and {len(missing_years) - 10} more" if len(missing_years) > 10 else ""
+            problem = f"misses the years {shown}{more}"
+            alternative = ""
+        return (
+            f"Input parameter '{parameter_name}' {problem}, but {expectation}. "
+            f"{remedy}{self._current_input}{alternative}. "
+            f"File: {self.parameter_filenames[parameter_name]}"
+        )
 
     @staticmethod
-    def extract_cs4r_info(filepath: str):
+    def extract_cs4r_info(filepath: str | PathLike[str]) -> tuple[list[str], int]:
         """Extract header and skiprows from .cs4r file."""
         pre_str = "dimensions: ("
         post_str = ")"

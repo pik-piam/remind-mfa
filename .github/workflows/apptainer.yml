@@ -1,6 +1,6 @@
 name: Apptainer image
 
-# The image bakes in the private remind_mfa_data submodule and the madrat
+# The image bakes in the private data_in/legacy submodule and the madrat
 # rev*_mfa.tgz archives, so this job only works on a runner inside the PIK
 # network (label `pik`), where the GitLab remote and /p/projects are reachable.
 on:
@@ -41,21 +41,26 @@ jobs:
         submodules: false
 
     - name: Authenticate to PIK GitLab
-      # remind_mfa_data lives on gitlab.pik-potsdam.de, which actions/checkout
-      # cannot authenticate against on its own.
+      # data_in/legacy lives on gitlab.pik-potsdam.de, which actions/checkout
+      # cannot authenticate against on its own. .gitmodules uses ssh URLs; with a
+      # token they are rewritten to https, and the public GitHub submodules
+      # are always fetched over https.
       env:
         GITLAB_TOKEN: ${{ secrets.PIK_GITLAB_TOKEN }}
       run: |
+        git config --global url."https://github.com/".insteadOf "git@github.com:"
         if [ -n "${GITLAB_TOKEN:-}" ]; then
-          git config --global \
-            url."https://oauth2:${GITLAB_TOKEN}@gitlab.pik-potsdam.de/".insteadOf \
-            "https://gitlab.pik-potsdam.de/"
+          key="url.https://oauth2:${GITLAB_TOKEN}@gitlab.pik-potsdam.de/.insteadOf"
+          git config --global --unset-all "$key" || true
+          for url in "https://gitlab.pik-potsdam.de/" "git@gitlab.pik-potsdam.de:"; do
+            git config --global --add "$key" "$url"
+          done
         else
           echo "No PIK_GITLAB_TOKEN secret set; relying on the runner's git credentials."
         fi
 
     - name: Check out submodules
-      run: git submodule update --init --depth 1 remind_mfa_data apptainer/mrmfa
+      run: git submodule update --init --depth 1 data_in/legacy data_in/piam_mappings apptainer/mrmfa
 
     - name: Stage madrat archives
       # The build needs madrat_output/rev<revision>_*_mfa.tgz for the revision

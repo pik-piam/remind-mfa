@@ -1,30 +1,43 @@
-parameter,models,value,extra:year,extra:type,index:Region,index:Stock Type,index:Function,index:Structure,description
+parameter,models,value,extra,index,description
 
-# --- Model defaults ---
-saturation_level,steel,10,,,,,,,
-saturation_level,plastics,3,,,,,,,
-saturation_level,cement,24,,,,,,,
+# --- All models ---
+stock_factor,all,1.0,"{year: 2100, type: factor}",,Extrapolated stock per capita is scaled by factor
+trade_factor,all,1.0,"{year: 2040, type: factor}",,Imports and exports of all trade markets are scaled by factor
+lifetime_factor_nurture,all,1.0,"{year: 2060, type: factor}",,Lifetime of all age-cohorts is scaled by factor
+lifetime_factor_nature,all,1.0,"{year: 2060, type: factor}",,Lifetime of new age-cohorts is scaled by factor; cement: stronger for lifetimes below the global mean
+n_trend_years,all,12,,,Number of recent historic years for the initial slope of the inflow blending
+flow_approaching_time,all,65,,,Characteristic timescale in years of the inflow blending
+reuse_share,all,0.0,"{year: 2100, type: target}",,Share of the (non-hibernating) in-use outflow that is reused
 
-# --- Scenario defaults ---
-stock_factor,all,1.0,2100,factor,,,,,
-lifetime_mean,all,1.0,2060,factor,,,,,
-lifetime_std,all,1.0,2060,factor,,,,,
+# --- Steel ---
+saturation_level,steel,10,,,
+n_trend_years,steel,2,,"{Region: CHA}",
+flow_approaching_time,steel,30,,"{Region: CHA}",
+max_scrap_share,steel,0.7,"{year: 2050, type: target}",,Maximum share of scrap in the metallic input to steel production
 
 # --- Plastics ---
-waste_his_imports,plastics,0,2030,target,,,,,
-waste_his_exports,plastics,0,2030,target,,,,,
-collection_rate,plastics,1.0,2100,target,,,,,
-landfill_rate,plastics,0.0,2050,target,,,,,
-mechanical_recycling_rate,plastics,0.4,2050,target,,,,,
-chemical_recycling_rate,plastics,0.1,2050,target,,,,,
-bio_production_rate,plastics,0.2,2050,target,,,,,
-daccu_production_rate,plastics,0.01,2050,target,,,,,
+saturation_level,plastics,2,,,Corresponds to about 217 kg/capita/yr steady-state consumption at the global end-use split and lifetimes
+waste_imports,plastics,0.0,"{year: 2030, type: target}",,
+waste_exports,plastics,0.0,"{year: 2030, type: target}",,
+collection_rate,plastics,0.99,"{year: 2100, type: target}",,
+landfill_rate,plastics,0.0,"{year: 2100, type: target}",,
+mechanical_recycling_rate,plastics,0.4,"{year: 2100, type: target}",,
+chemical_recycling_rate,plastics,0.1,"{year: 2100, type: target}",,
+bio_production_rate,plastics,0.1,"{year: 2100, type: target}",,
+daccu_production_rate,plastics,0.01,"{year: 2100, type: target}",,
+
+# --- Cement (top-down) ---
+saturation_level,cement,180,,,Corresponds to about 24 t cement at historical cement ratios
+n_trend_years,cement,5,,"{Region: CHA}",
+cement_ratio,cement,1.0,"{year: 2100, type: factor}",,Cement content of new concrete and mortar is scaled by factor
+flow_approaching_time,cement,30,,"{Region: CHA}",
 
 # --- Cement (bottom-up) ---
-function_buildings_split,cement,0.4,2060,target,IND,Res,RS,,New single-family homes make up 40% of residential floor area
-function_buildings_split,cement,0.4,2060,target,LAM,Res,RS,,New single-family homes make up 40% of residential floor area
-function_buildings_split,cement,0.4,2060,target,OAS,Res,RS,,New single-family homes make up 40% of residential floor area
-function_buildings_split,cement,0.4,2060,target,SSA,Res,RS,,New single-family homes make up 40% of residential floor area
-structure_buildings_split,cement,0.3,2060,target,SSA,,RS,M,Masonry share in SSA decreases to 30%
-structure_buildings_split,cement,0.3,2060,target,SSA,,RM,M,Masonry share in SSA decreases to 30%
-structure_buildings_split,cement,0.3,2060,target,SSA,,Com,M,Masonry share in SSA decreases to 30%
+concrete_building_mi,cement,1.0,"{year: 2060, type: factor}",,
+structure_split,cement,structure_split_target,"{year: 2060, type: target}",,Low-GDP regions converge their structure split to the global mean
+min_timber_share,cement,0.0,,,Minimum timber share the structure split target is lifted to
+unoccupied_floorspace_share,cement,0.1,"{year: 2060, type: target}","{Region: CHA, Common End Use: Residential}",
+unoccupied_floorspace_share,cement,0.05,"{year: 2060, type: target}","{Region: CHA, Common End Use: Commercial}",
+residential_type_split,cement,residential_type_split_mean,"{year: 2060, type: target}",,Low-GDP regions converge their residential type split to the global mean
+development_gdppc_low,cement,8000,,,GDP per capita below which splits fully converge to their global means
+development_gdppc_high,cement,30000,,,GDP per capita above which regions keep their own splits

@@ -1,12 +1,14 @@
 import os
+from dataclasses import dataclass
 from functools import cached_property
+from typing import Literal
 
 import flodym as fd
 import pandas as pd
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 
 from remind_mfa.common.data_extrapolations import Extrapolation
-from remind_mfa.common.helpers import ModelNames, RegressOverModes, RemindMFABaseModel
+from remind_mfa.common.helpers import ExportPrefixTemplate, ModelNames, RemindMFABaseModel
 
 
 def choose_subclass_by_name(name: str, parent: type) -> type:
@@ -24,6 +26,35 @@ def choose_subclass_by_name(name: str, parent: type) -> type:
     return subclasses[name]
 
 
+@dataclass(frozen=True)
+class TimeHorizon:
+    """Years of a model run: the historical period, known from input data, and the modelled future."""
+
+    start_historical: int
+    """First year of the historical period."""
+    end_historical: int
+    """Last year of the historical period."""
+    end_future: int
+    """Last modelled year."""
+
+    def __post_init__(self):
+        if not self.start_historical < self.end_historical < self.end_future:
+            raise ValueError(
+                "The time horizon needs start_historical < end_historical < end_future, but got "
+                f"{self.start_historical}, {self.end_historical} and {self.end_future}."
+            )
+
+    @property
+    def historical_years(self) -> range:
+        """Years of the historical time dimension `h`."""
+        return range(self.start_historical, self.end_historical + 1)
+
+    @property
+    def years(self) -> range:
+        """Years of the time dimension `t`: the historical period, followed by the future."""
+        return range(self.start_historical, self.end_future + 1)
+
+
 class ModelSwitches(RemindMFABaseModel):
 
     scenario: str
@@ -32,12 +63,28 @@ class ModelSwitches(RemindMFABaseModel):
     """Class name of the extrapolation subclass to use for stock extrapolation."""
     lifetime_model_name: str
     """Class name of the lifetime model subclass to use for the in-use stock."""
-    do_stock_extrapolation_by_category: bool = False
-    """Whether to perform stock extrapolation by good category."""
-    regress_over: RegressOverModes
-    """Variable to use as a predictor for stock extrapolation."""
-    do_stock_extrapolation_with_time_factor: bool = False
-    """Whether to include a time factor in stock extrapolation to account for innovation and associated changes in material applications over time."""
+    start_historical: int
+    """First model year, with which the historical period starts. Earlier input data is dropped."""
+    end_historical: int
+    """Last year of the historical period, which is given by input data. Later years are modelled
+    and later historical input data is dropped."""
+    end_future: int
+    """Last model year. Input parameters with future years, like population and GDP per capita,
+    must cover it."""
+
+    @model_validator(mode="after")
+    def validate_time_horizon(self):
+        self.time_horizon
+        return self
+
+    @property
+    def time_horizon(self) -> TimeHorizon:
+        """Years of the time dimensions `h` (historical period) and `t` (whole model run)."""
+        return TimeHorizon(
+            start_historical=self.start_historical,
+            end_historical=self.end_historical,
+            end_future=self.end_future,
+        )
 
     @property
     def lifetime_model(self) -> type[fd.LifetimeModel]:
@@ -52,50 +99,89 @@ class ModelSwitches(RemindMFABaseModel):
 class BaseExportCfg(RemindMFABaseModel):
     do_export: bool = True
     """Whether to export this entity"""
-    path: str = None
-    """Path to export folder for this entity"""
+
+
+class DocsExportCfg(BaseExportCfg):
+    apply_mappings: bool = True
+    """Whether to replace internal names in the generated tables by their display names."""
 
 
 class IamcExportCfg(BaseExportCfg):
-    t: str = "1950:2100"
-    """Inclusive "start:stop" year range to export in IAMC format (e.g. "1950:2100")."""
+    """Common configuration of exports in IAMC format."""
 
-    @property
-    def time_items(self) -> list[int]:
-        start, stop = self._parse_range()
-        return list(range(start, stop + 1))  # inclusive of stop
-
-    def _parse_range(self) -> tuple[int, int]:
-        parts = str(self.t).split(":")
-        if len(parts) != 2:
-            raise ValueError(f"iamc.t must be a 'start:stop' year range, got {self.t!r}")
-        try:
-            start, stop = int(parts[0]), int(parts[1])
-        except ValueError:
-            raise ValueError(f"iamc.t must be a 'start:stop' year range, got {self.t!r}")
-        if start > stop:
-            raise ValueError(f"iamc.t start must not be after stop, got {self.t!r}")
-        return start, stop
+    start_year: int = 1950
+    """First year to export in IAMC format."""
+    end_year: int | None = 2100
+    """Last year to export in IAMC format."""
 
     @model_validator(mode="after")
-    def validate_time_range(self):
-        self._parse_range()
+    def validate_years(self):
+        if self.end_year is not None and self.start_year > self.end_year:
+            raise ValueError(
+                f"IAMC export start_year {self.start_year} is after end_year {self.end_year}."
+            )
         return self
+
+    def years(self, end_future: int) -> range:
+        """Years to export, from `start_year` to `end_year` inclusive.
+
+        Args:
+            end_future: Last model year, used if `end_year` is not set.
+        """
+        end_year = end_future if self.end_year is None else self.end_year
+        if end_year > end_future:
+            raise ValueError(
+                f"IAMC export end_year {end_year} is after the last model year {end_future} "
+                "(model_switches.end_future). Lower it or leave it unset to export until the last "
+                "model year."
+            )
+        if self.start_year > end_year:
+            raise ValueError(
+                f"IAMC export start_year {self.start_year} is after the last model year {end_future}."
+            )
+        return range(self.start_year, end_year + 1)
+
+
+class IamcReportingExportCfg(IamcExportCfg):
+    """Configuration of the export of selected variables in IAMC nomenclature."""
+
+
+class IamcRawExportCfg(IamcExportCfg):
+    """Configuration of the export of all flows, stocks, trades and selected parameters in IAMC format."""
+
+    detail: list[Literal["aggregated", "complete"]] = ["aggregated", "complete"]
+    """Detail levels to write, one file each: "aggregated" (resolved by time and region only) or "complete" (with all splits and parameters)."""
 
 
 class ExportCfg(BaseExportCfg):
+    path: str = None
+    """Path to export base folder where a subdirectory is created for each run"""
+    bundle_export: bool = False
+    """Whether to group all model outputs from one run into a shared <prefix>_batch folder."""
+    prefix: str = "${date}"
+    """Prefix for export file and folder names. `${date}`, `${version}` and `${hash}` in it are replaced by the date and time of the export, the remind-mfa version and the abbreviated git commit."""
+    run_suffix: str | None = None
+    """Optional suffix of the run folder name, set by batch runs to distinguish runs that share model, scenario and region."""
     csv: BaseExportCfg
     """Configuration of export to CSV files"""
     mrindustry: BaseExportCfg
-    """Configuration of export of material flows for use as REMIND inputs."""
+    """Configuration of export of results for use as REMIND inputs."""
     pickle: BaseExportCfg
     """Configuration of export to pickle files."""
     assumptions: BaseExportCfg
     """Configuration of export of assumptions to a txt file."""
-    docs: BaseExportCfg
+    docs: DocsExportCfg
     """Configuration of export to documentation files."""
-    iamc: IamcExportCfg
-    """Configuration of export of results in IAMC format."""
+    iamc_reporting: IamcReportingExportCfg
+    """Configuration of export of selected variables in IAMC nomenclature."""
+    iamc_raw: IamcRawExportCfg
+    """Configuration of export of all flows, stocks, trades and selected parameters in IAMC format."""
+
+    @field_validator("prefix")
+    @classmethod
+    def check_prefix(cls, prefix: str) -> str:
+        ExportPrefixTemplate(prefix).check()
+        return prefix
 
 
 class BaseVisualizationCfg(RemindMFABaseModel):
@@ -128,12 +214,12 @@ class GDPVisualizationCfg(BaseVisualizationCfg):
 
 
 class VisualizationCfg(BaseVisualizationCfg):
-    figures_path: str
-    """Path to the figures directory."""
     do_show_figs: bool = True
     """Whether to show figures."""
     do_save_figs: bool = False
-    """Whether to save figures."""
+    """Whether to save figures as static png files."""
+    do_save_figs_html: bool = False
+    """Whether to save figures as standalone HTML files."""
     plotting_engine: str = "plotly"
     """Plotting engine to use for visualizations."""
     plotly_renderer: str = "browser"
@@ -153,8 +239,14 @@ class VisualizationCfg(BaseVisualizationCfg):
     """Visualization configuration for sankey."""
     extrapolation: BaseVisualizationCfg
     """Visualization configuration for extrapolation."""
-    sector_splits: BaseVisualizationCfg
-    """Visualization configuration for sector splits."""
+    end_use_split: BaseVisualizationCfg
+    """Visualization configuration for end-use splits."""
+
+    @model_validator(mode="after")
+    def validate_html_export(self):
+        if self.do_save_figs_html and self.plotting_engine != "plotly":
+            raise ValueError("do_save_figs_html requires plotting_engine = 'plotly'.")
+        return self
 
 
 class InputCfg(RemindMFABaseModel):

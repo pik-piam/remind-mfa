@@ -1,30 +1,33 @@
-| Name                      |
-|:--------------------------|
-| System environment        |
-| Feedstock(fossil)         |
-| Feedstock(biomass)        |
-| Feedstock(daccu)          |
-| Feedstock(ccu)            |
-| High Value Chemical input |
-| C4 input                  |
-| Polymerization            |
-| Fabrication               |
-| Primary Market            |
-| Waste Market              |
-| Good Market               |
-| Imports                   |
-| Exports                   |
-| Mechanical Recycling      |
-| Chemical Recycling        |
-| Use Phase                 |
-| EoL                       |
-| Incineration              |
-| Landfilled                |
-| Collected                 |
-| Uncollected               |
-| Uncontrolled              |
-| Emissions                 |
-| Captured                  |
-| Atmosphere                |
-| Other Reactants           |
-| Losses                    |
+| Name                               |
+|:-----------------------------------|
+| System environment                 |
+| Feedstock supply (fossil)          |
+| Feedstock supply (biomass)         |
+| Feedstock supply (DACCU)           |
+| Feedstock supply (CCU)             |
+| HVC production                     |
+| C4 production                      |
+| Polymerization                     |
+| Primary market                     |
+| Manufacturing                      |
+| Manufactured products market       |
+| Use phase                          |
+| End-of-life management             |
+| Reuse                              |
+| Waste market                       |
+| Mechanical recycling               |
+| Chemical recycling                 |
+| Incineration                       |
+| Landfilled                         |
+| Sorting                            |
+| Uncollected                        |
+| Uncontrolled                       |
+| Emissions                          |
+| Captured                           |
+| Atmosphere                         |
+| Other reactants                    |
+| Losses                             |
+| Auxiliary recyclate trade          |
+| Auxiliary recycled feedstock trade |
+| Imports                            |
+| Exports                            |

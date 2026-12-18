@@ -1,6 +1,6 @@
 """Extract the input data of the configured revision at image build time.
 
-The madrat archive has to be extracted into remind_mfa_data/input_data.
+The madrat archive has to be extracted into data_in/parameters.
 Doing that at runtime would require a writable input folder (which we do not want to
 provide in the container), so we extract the input data at build time.
 

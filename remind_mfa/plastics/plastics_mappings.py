@@ -1,35 +1,26 @@
-from remind_mfa.common.common_mappings import CommonDimensionFiles, CommonDisplayNames
-
-
-class PlasticsDimensionFiles(CommonDimensionFiles):
-    _own_mapping = {
-        "Element": "elements",
-        "Material": "materials",
-        "Good": "goods_in_use",
-        "Scenario": "scenarios",
-        "Type": "type",
-    }
+from remind_mfa.common.common_mappings import CommonDisplayNames
 
 
 class PlasticsDisplayNames(CommonDisplayNames):
     _own_mapping = {
-        "sysenv": "System environment",
-        "feedfoss": "Feedstock(fossil)",
-        "feedbio": "Feedstock(biomass)",
-        "feeddaccu": "Feedstock(daccu)",
-        "feedccu": "Feedstock(ccu)",
-        "HVC_input": "High Value Chemical input",
-        "C4_input": "C4 input",
-        "other_reactants": "Other Reactants",
+        "sysenv": "System<br>environment",
+        "feedfoss": "Feedstock supply<br>(fossil)",
+        "feedbio": "Feedstock supply<br>(biomass)",
+        "feeddaccu": "Feedstock supply<br>(DACCU)",
+        "feedccu": "Feedstock supply<br>(CCU)",
+        "hvc_production": "HVC production",
+        "c4_production": "C4 production",
+        "other_reactants": "Other reactants",
         "polymerization": "Polymerization",
         "losses": "Losses",
         "processing": "Processing",
-        "fabrication": "Fabrication",
-        "reclmech": "Mechanical Recycling",
-        "reclchem": "Chemical Recycling",
-        "use": "Use Phase",
-        "eol": "EoL",
-        "collected": "Collected",
+        "manufacturing": "Manufacturing",
+        "reclmech": "Mechanical<br>recycling",
+        "reclchem": "Chemical<br>recycling",
+        "use": "Use phase",
+        "eol_management": "End-of-life<br>management",
+        "reuse": "Reuse",
+        "sorting": "Sorting",
         "mismanaged": "Uncollected",
         "incineration": "Incineration",
         "landfill": "Landfilled",
@@ -37,10 +28,11 @@ class PlasticsDisplayNames(CommonDisplayNames):
         "emission": "Emissions",
         "captured": "Captured",
         "atmosphere": "Atmosphere",
-        "waste_market": "Waste Market",
-        "primary_market": "Primary Market",
-        "intermediate_market": "Intermediate Market",
-        "good_market": "Good Market",
+        "waste_market": "Waste market",
+        "primary_market": "Primary market",
+        "manufactured_products_market": "Manufactured products market",
         "imports": "Imports",
         "exports": "Exports",
+        "aux_recyclate_market": "Auxiliary recyclate trade",
+        "aux_recl_feedstock_market": "Auxiliary recycled feedstock trade",
     }

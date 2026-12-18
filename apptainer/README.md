@@ -4,7 +4,7 @@ Self-contained image for REMIND-MFA that contains the necessary R and Python env
 
 Moreover, the image bakes in the following data during build time:
 - The code of `mrmfa` (the `apptainer/mrmfa` submodule) and `remind-mfa`.
-- The `rev*_mfa.tgz` archives from the madrat repository, which contain the input data for `remind-mfa`, already extracted into `remind_mfa_data/input_data`.
+- The `rev*_mfa.tgz` archives from the madrat repository, which contain the input data for `remind-mfa`, already extracted into `data_in/parameters`.
 
 Different versions of these can also be mounted via `bind` during runtime.
 
@@ -40,8 +40,8 @@ mkdir -p results
 apptainer run --bind ./results:/output build/remind-mfa-<version>.sif run --model steel
 ```
 
-Results appear in `results/<model>/export`. Extra arguments are passed to
-`remind_mfa.py` with the `default` and `mrindustry` config layers always
+Results appear in a run folder per model in `results/`. Extra arguments are passed to
+`remind-mfa` with the `default`, `mrindustry` and `apptainer/output.toml` config layers always
 applied first. See `apptainer run <sif> help` for a list of available commands and options.
 
 

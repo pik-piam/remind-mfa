@@ -48,7 +48,7 @@ From: rocker/r2u:24.04
     uv pip install "flodym @ git+https://github.com/pik-piam/flodym.git"
 
     ## Input data: extract the archive matching the configured revision into
-    ## remind_mfa_data/input_data, so that runs need no writable input folder.
+    ## data_in/parameters, so that runs need no writable input folder.
     export MADRAT_OUTPUTFOLDER=/opt/madrat_output
     export MPLBACKEND=Agg
     uv run --no-sync apptainer/extract_input_data.py
@@ -77,15 +77,13 @@ From: rocker/r2u:24.04
     [ "$#" -gt 0 ] && shift || true
 
     prepare_output() {
-        # the exporters create their dataset folders with a non-recursive mkdir
-        for model in plastics steel cement; do
-            if ! mkdir -p "/output/$model/export" "/output/$model/figures" 2>/dev/null; then
-                echo "ERROR: /output is not writable." >&2
-                echo "Bind a writable results directory:" >&2
-                echo "  --bind <dir>:/output" >&2
-                exit 1
-            fi
-        done
+        # apptainer/output.toml points the export path to /output
+        if [ ! -d /output ] || [ ! -w /output ]; then
+            echo "ERROR: /output is not writable." >&2
+            echo "Bind a writable results directory:" >&2
+            echo "  --bind <dir>:/output" >&2
+            exit 1
+        fi
     }
 
     require_mainfolder() {
@@ -113,7 +111,8 @@ From: rocker/r2u:24.04
             if [ "$#" -eq 0 ]; then
                 set -- --model all
             fi
-            exec uv run --no-sync remind_mfa.py --config default --config mrindustry "$@"
+            exec uv run --no-sync remind-mfa --config default --config mrindustry \
+                --config apptainer/output.toml "$@"
             ;;
         retrieve)
             require_mainfolder
@@ -127,9 +126,9 @@ From: rocker/r2u:24.04
             require_writable_outputfolder
             # The freshly generated archive has to be extracted into the
             # input-data folder, which is read-only inside the image.
-            if [ ! -w /opt/remind-mfa/remind_mfa_data ] || [ ! -w /opt/remind-mfa/docs ]; then
+            if [ ! -w /opt/remind-mfa/data_in ] || [ ! -w /opt/remind-mfa/docs ]; then
                 echo "ERROR: the image is read-only, but extracting new input data writes to" >&2
-                echo "  /opt/remind-mfa/remind_mfa_data and /opt/remind-mfa/docs." >&2
+                echo "  /opt/remind-mfa/data_in and /opt/remind-mfa/docs." >&2
                 echo "Run with --writable-tmpfs, or bind writable directories over both paths." >&2
                 exit 1
             fi
@@ -139,13 +138,14 @@ From: rocker/r2u:24.04
             printf '[base]\n[base.input]\ninput_data_revision = "%s"\nregion_mapping = "%s"\nforce_extract_tgz = true\n' \
                 "$rev" "$mapping" > "$cfg"
             cd /opt/remind-mfa
-            exec uv run --no-sync remind_mfa.py --config default --config mrindustry --config "$cfg" --model all
+            exec uv run --no-sync remind-mfa --config default --config mrindustry \
+                --config apptainer/output.toml --config "$cfg" --model all
             ;;
         help|--help|-h)
             echo "Usage: apptainer run [binds/env] <sif> <command> [args]"
             echo ""
             echo "Commands:"
-            echo "  run [remind_mfa.py args]  Run REMIND-MFA on the baked input data"
+            echo "  run [remind-mfa args]     Run REMIND-MFA on the baked input data"
             echo "                            (default: --model all)."
             echo "                            Requires --bind <dir>:/output"
             echo "  retrieve [options]        Generate madrat archives with mrmfa."

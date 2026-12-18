@@ -1,0 +1,6 @@
+# Configuration layer for runs inside the container: export the results into
+# the bound /output directory, since the image itself is read-only.
+
+[base]
+    [base.export]
+        path = "/output"

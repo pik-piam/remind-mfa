@@ -1,14 +1,16 @@
-| Name                |
-|:--------------------|
-| System environment  |
-| Production: Clinker |
-| Market: Clinker     |
-| Production: Cement  |
-| Market: Cement      |
-| Production: Product |
-| Use phase           |
-| End of life         |
-| Atmosphere          |
-| Carbonation         |
-| imports             |
-| exports             |
+| Name                   |
+|:-----------------------|
+| System Environment     |
+| Clinker Production     |
+| Clinker Market         |
+| Cement Production      |
+| Cement Market          |
+| Construction           |
+| Use Phase              |
+| Hibernating Stock      |
+| End-of-Life Management |
+| End-of-Life Waste      |
+| Reuse                  |
+| Losses                 |
+| imports                |
+| exports                |

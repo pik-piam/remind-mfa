@@ -54,8 +54,8 @@ class Extrapolation(RemindMFABaseModel):
         return len(self.prm_names)
 
     @property
-    def n_historic(self):
-        """Number of historic data points to use for regression."""
+    def n_historical(self):
+        """Number of historical data points to use for regression."""
         return self.data_to_extrapolate.shape[0]
 
     @property
@@ -63,15 +63,15 @@ class Extrapolation(RemindMFABaseModel):
         """Optimized parameters after regression (read-only)."""
         return self._fit_prms
 
-    def extrapolate(self, historic_from_regression: bool = False):
+    def extrapolate(self, historical_from_regression: bool = False):
         """
         Calls the regression method and returns extrapolated values.
-        Per default, historic values are kept, but this can be changed by setting `historic_from_regression` to True.
+        Per default, historical values are kept, but this can be changed by setting `historical_from_regression` to True.
         """
 
         regression = self.regress()
-        if not historic_from_regression:
-            regression[: self.n_historic, ...] = self.data_to_extrapolate
+        if not historical_from_regression:
+            regression[: self.n_historical, ...] = self.data_to_extrapolate
         return regression
 
     @abstractmethod
@@ -95,6 +95,23 @@ class Extrapolation(RemindMFABaseModel):
     ) -> np.ndarray:
         """gets either one-dimensional or multi-dimensional data, but always returns one scalar value per prm"""
         pass
+
+    def jacobian(self, x: np.ndarray, prms: np.ndarray) -> np.ndarray:
+        """Derivative of :meth:`func` with respect to the parameters.
+
+        Optional; subclasses that implement it return an array of shape ``x.shape + (n_prms,)``,
+        and :meth:`regress_common` fits with it instead of finite differences.
+
+        Args:
+            x (np.ndarray): Predictor values, a scalar or an array.
+            prms (np.ndarray): Parameters at which to evaluate the derivative.
+        """
+        raise NotImplementedError(f"{type(self).__name__} has no analytic jacobian.")
+
+    @classmethod
+    def has_jacobian(cls) -> bool:
+        """Whether the subclass implements :meth:`jacobian`."""
+        return cls.jacobian is not Extrapolation.jacobian
 
     def get_fitting_function(
         self,
@@ -143,16 +160,42 @@ class Extrapolation(RemindMFABaseModel):
     def regress_common(self, predictor, data, weights, bounds):
         """
         Finds optimal fit of data through least squares. Weights and bounds are applied.
+        Parameters with equal lower and upper bound are fixed to that value and not optimized,
+        as scipy requires the lower bound to be strictly smaller than the upper bound.
+
+        Where the subclass implements :meth:`jacobian`, the derivative of the residuals is
+        passed to the solver analytically.
         """
-        fitting_function = self.get_fitting_function(
-            predictor[: self.n_historic, ...],
-            data,
-            weights,
-        )
+        historical_predictor = predictor[: self.n_historical, ...]
+        fitting_function = self.get_fitting_function(historical_predictor, data, weights)
         initial_guess = self.initial_guess(predictor, data)
         # correct initial guess
         initial_guess = self.correct_initial_guess_with_bounds(initial_guess, bounds)
-        fit_prms = least_squares(fitting_function, x0=initial_guess, gtol=1.0e-12, bounds=bounds).x
+
+        lower = np.broadcast_to(bounds[0], initial_guess.shape)
+        upper = np.broadcast_to(bounds[1], initial_guess.shape)
+        free = lower != upper
+        fit_prms = np.where(free, initial_guess, lower)
+
+        def fitting_function_free(free_prms: np.ndarray) -> np.ndarray:
+            prms = fit_prms.copy()
+            prms[free] = free_prms
+            return fitting_function(prms)
+
+        def jacobian_free(free_prms: np.ndarray) -> np.ndarray:
+            """Jacobian of the flattened, weighted residuals with respect to the free parameters."""
+            prms = fit_prms.copy()
+            prms[free] = free_prms
+            weighted = weights[..., np.newaxis] * self.jacobian(historical_predictor, prms)
+            return weighted.reshape(-1, self.n_prms)[:, free]
+
+        fit_prms[free] = least_squares(
+            fitting_function_free,
+            x0=fit_prms[free],
+            jac=jacobian_free if self.has_jacobian() else "2-point",
+            gtol=1.0e-12,
+            bounds=(lower[free], upper[free]),
+        ).x
         regression = self.func(predictor, fit_prms)
         return fit_prms, regression
 
@@ -200,7 +243,7 @@ class PehlExtrapolation(Extrapolation):
     def initial_guess(self, predictor_values, data_to_extrapolate):
         return np.array(
             [
-                2.0 * np.max(predictor_values[self.n_historic - 1, ...]),
+                2.0 * np.max(predictor_values[self.n_historical - 1, ...]),
                 np.max(data_to_extrapolate[-1, ...]),
             ]
         )
@@ -216,7 +259,7 @@ class ExponentialSaturationExtrapolation(Extrapolation):
 
     def initial_guess(self, predictor_values, data_to_extrapolate):
         current_level = np.max(data_to_extrapolate[-1, ...])
-        current_extrapolator = np.max(predictor_values[self.n_historic - 1, ...])
+        current_extrapolator = np.max(predictor_values[self.n_historical - 1, ...])
         initial_saturation_level = 2.0 * current_level
         initial_stretch_factor = (
             -np.log(1 - current_level / initial_saturation_level) / current_extrapolator
@@ -236,8 +279,6 @@ class LogisticExtrapolation(Extrapolation):
     def jacobian(self, x: np.ndarray, prms: np.ndarray) -> np.ndarray:
         a, b, c = prms[:3]
         f = self.func(x, prms)
-        if f == 0:
-            return np.zeros(3)
         da = f / a
         db = f * c * self.norm_c * (f / a - 1)
         dc = -f * (x - b) * (f / a - 1) * self.norm_c
@@ -251,81 +292,6 @@ class LogisticExtrapolation(Extrapolation):
         max_predictor = np.max(predictor_values)
         growth_rate = 1 / (max_predictor - mean_predictor)
         return np.array([sat_level_guess, mean_predictor, growth_rate])
-
-
-class TwoPredictorExtrapolation(Extrapolation):
-    """
-    Base class for extrapolations with two predictors.
-    Mainly used for classification of these subclasses.
-    """
-
-    # point to the corresponding single-predictor class (override in subclasses)
-    single_predictor_cls: ClassVar[Optional[Type[Extrapolation]]] = None
-
-    def check_predictor(self, x):
-        x2 = x["x2"]
-        assert (
-            x2 is not None
-        ), f"{type(self).__name__} requires a secondary predictor with field name 'x2', but it was not found in the predictor values."
-
-    def selective_product(self, key: str, factors: dict):
-        if key is None:
-            # product of all factor values
-            return np.prod(list(factors.values()), axis=0)
-        elif key in factors:
-            return factors[key]
-        else:
-            raise ValueError(
-                f"Invalid factor key: {key}. Valid keys are: {list(factors.keys())} or None for product of all factors."
-            )
-
-
-class TwoPredictorLogisticExtrapolation(TwoPredictorExtrapolation):
-    """
-    Two-predictor logistic-style extrapolation:
-    model: A * f_x1(x1; k_x1, x1_0) * f_x2(x2; k_x2, x2_0)
-    Prm order: [saturation_level (A), k_x1, x1_0, k_x2, x2_0]
-    """
-
-    single_predictor_cls = LogisticExtrapolation
-
-    prm_names: ClassVar[list[str]] = [
-        "saturation_level",
-        "x1_offset",
-        "x1_growth_rate",
-        "x2_offset",
-        "x2_growth_rate",
-    ]
-    norm_c: ClassVar[float] = 4
-
-    def func(self, x: np.ndarray, prms: np.ndarray, factor: str = None) -> np.ndarray:
-        self.check_predictor(x)
-        a, b_x1, c_x1, b_x2, c_x2 = prms
-        x1, x2 = x["x1"], x["x2"]
-
-        f1 = np.ones_like(x1) * a
-        f2 = 1.0 / (1.0 + np.exp(-c_x1 * self.norm_c * (x1 - b_x1)))
-        f3 = 1.0 / (1.0 + np.exp(-c_x2 * self.norm_c * (x2 - b_x2)))
-        factors = {"f1": f1, "f2": f2, "f3": f3}
-        return self.selective_product(factor, factors)
-
-    def initial_guess(
-        self,
-        predictor_values: np.ndarray,
-        data_to_extrapolate: np.ndarray,
-    ) -> np.ndarray:
-        max_level = np.max(data_to_extrapolate)
-        sat_level_guess = 2.0 * max_level
-
-        b_x1_guess = np.mean(predictor_values["x1"][: self.n_historic, ...])
-        max_x1 = np.max(predictor_values["x1"][: self.n_historic, ...])
-        c_x1_guess = 1.0 / (max_x1 - b_x1_guess)
-
-        b_x2_guess = np.mean(predictor_values["x2"][: self.n_historic, ...])
-        max_x2 = np.max(predictor_values["x2"][: self.n_historic, ...])
-        c_x2_guess = 1.0 / (max_x2 - b_x2_guess)
-
-        return np.array([sat_level_guess, b_x1_guess, c_x1_guess, b_x2_guess, c_x2_guess])
 
 
 class ArctanExtrapolation(Extrapolation):
@@ -355,8 +321,6 @@ class ArctanExtrapolation(Extrapolation):
     def jacobian(self, x: np.ndarray, prms: np.ndarray) -> np.ndarray:
         a, b, c = prms[:3]
         f = self.func(x, prms)
-        if f == 0:
-            return np.zeros(3)
         x_tilde = c * np.pi * (x - b)
         outer = 1 / (1 + x_tilde**2)
         da = f / a
@@ -407,10 +371,11 @@ class GompertzExtrapolation(Extrapolation):
     def jacobian(self, x: np.ndarray, prms: np.ndarray) -> np.ndarray:
         a, b, c = prms[:3]
         f = self.func(x, prms)
-        if f == 0:
-            return np.zeros(3)
-        # Use log(f/a) = -exp(-c_tilde*(x+b))*log(2) to avoid intermediate overflow
-        log_f_over_a = np.log(f / a)
+        # log(f/a) = -exp(inner) * log(2) is computed from the (clipped) inner exponent as in
+        # func, not as log(f / a): where f underflows to zero, log(f / a) is -inf and the
+        # derivatives below would be 0 * -inf = nan instead of their limit 0.
+        inner = np.clip(-c * self.norm_c * (x - b), -500, 500)
+        log_f_over_a = -np.exp(inner) * self.norm_b
         da = f / a
         db = f * c * self.norm_c * log_f_over_a
         dc = -f * (x - b) * log_f_over_a * self.norm_c
@@ -427,50 +392,3 @@ class GompertzExtrapolation(Extrapolation):
         c_guess = 1
         b_guess = 1
         return np.array([sat_level_guess, b_guess, c_guess])
-
-
-class TwoPredictorGompertzExtrapolation(TwoPredictorExtrapolation):
-    """
-    Two-predictor Gompertz extrapolation:
-    model: a * f_x1 * f_x2
-    Prm order: [saturation_level (a), b_x1, c_x1, b_x2, c_x2]
-    """
-
-    single_predictor_cls = GompertzExtrapolation
-
-    prm_names: ClassVar[list[str]] = [
-        "saturation_level",
-        "x1_offset",
-        "x1_growth_rate",
-        "x2_offset",
-        "x2_growth_rate",
-    ]
-    norm_b: ClassVar[float] = np.log(2)
-    norm_c: ClassVar[float] = 2 / np.log(2)
-
-    def func(self, x: np.ndarray, prms: np.ndarray, factor: str = None) -> np.ndarray:
-        self.check_predictor(x)
-        a, b_x1, c_x1, b_x2, c_x2 = prms
-        x1, x2 = x["x1"], x["x2"]
-
-        f1 = np.ones_like(x1) * a
-        f2 = np.exp(-np.exp(np.clip(-c_x1 * self.norm_c * (x1 - b_x1), -500, 500)) * self.norm_b)
-        f3 = np.exp(-np.exp(np.clip(-c_x2 * self.norm_c * (x2 - b_x2), -500, 500)) * self.norm_b)
-        factors = {"f1": f1, "f2": f2, "f3": f3}
-        return self.selective_product(factor, factors)
-
-    def initial_guess(
-        self,
-        predictor_values: np.ndarray,
-        data_to_extrapolate: np.ndarray,
-    ) -> np.ndarray:
-        max_level = np.max(data_to_extrapolate)
-        sat_level_guess = 2.0 * max_level
-
-        c_x1_guess = 1
-        b_x1_guess = 1
-
-        c_x2_guess = 1
-        b_x2_guess = 1
-
-        return np.array([sat_level_guess, b_x1_guess, c_x1_guess, b_x2_guess, c_x2_guess])

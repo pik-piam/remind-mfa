@@ -1,24 +1,32 @@
+import json
 import logging
 import os
 import pickle
-import shutil
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional, List, Literal, ClassVar
 
 import flodym as fd
-import flodym.export as fde
-import pyam
+import numpy as np
+from pydantic import PrivateAttr
+import pandas as pd
 
-from remind_mfa.common.assumptions_doc import assumptions_df, assumptions_str
-from remind_mfa.common.common_config import CommonCfg, ExportCfg
-from remind_mfa.common.common_definition import RemindMFADefinition
+from remind_mfa.common.assumptions_doc import assumptions_str
+from remind_mfa.common.common_config import ExportCfg
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_mfa_system import CommonMFASystem
-from remind_mfa.common.helpers import RemindMFABaseModel
+from remind_mfa.common.docs_export import DocumentationExporter
+from remind_mfa.common.code_version import UNKNOWN, CodeVersion
+from remind_mfa.common.helpers import (
+    ExportPrefixTemplate,
+    RemindMFABaseModel,
+    batch_export_path,
+)
 
 if TYPE_CHECKING:
+    import pyam
+
     from remind_mfa.common.common_model import CommonModel
 
 
@@ -31,8 +39,14 @@ class IamcVariable(RemindMFABaseModel):
     """Given the future MFA system, returns the array to report, reduced to (t, r) or (t, r, <per-dim>)."""
     unit: str
     """Base unit of the array, e.g. "t/yr" or "t"."""
-    split_name: Optional[str] = None
-    """Display-column name to split into child variables (e.g. "Good"). None = single variable."""
+    split_dims: Optional[List[str] | Literal["all"]] = None
+    """Dimension names or letters to split into child variables (e.g. "Good"). None = single variable. "all" = all non-(h, t, r) dimensions."""
+    aggregate_parent: bool = True
+    """When this variable is split (``split_dims`` set), whether its children are summed back
+    into ``variable_name``. Set False for a second, orthogonal split of a variable whose parent
+    total is already produced by another split, to avoid double-counting the parent. Exactly one
+    split per parent may keep this True; a second aggregating split of the same parent raises at
+    export time."""
     region_weight: Optional[str] = None
     """Variable to weight by when aggregating to "World" (e.g. "Population" for per-capita
     variables). None = plain sum across regions."""
@@ -53,47 +67,70 @@ class CommonDataExporter(RemindMFABaseModel):
     cfg: ExportCfg
     display_names: CommonDisplayNames
 
+    # Datasets producing a single file: placed directly in the run folder, no subfolder.
+    FLAT_DATASETS: ClassVar[set[str]] = {
+        "pickle",
+        "iamc_reporting",
+        "iamc_raw",
+        "assumptions",
+        # Several files, but the mrindustry batch folder already identifies them
+        "mrindustry",
+    }
+
+    _IAMC_RAW_PARAMETERS: ClassVar[dict[str, str]] = {
+        "lifetime_mean": "yr",
+        "lifetime_std": "yr",
+        "population": "cap",
+        "gdppc": "$/cap/yr",
+    }
+
+    METADATA_FILENAME: ClassVar[str] = "metadata.json"
+    PATCH_FILENAME: ClassVar[str] = "uncommitted_changes.patch"
+
+    _model: Optional["CommonModel"] = PrivateAttr(default=None)
+    _run_path: Optional[str] = PrivateAttr(default=None)
+
     def export(self, model: "CommonModel"):
+        # Always set the model as the visualizer needs it to determine the run folder
+        # even when data export is disabled.
+        self._model = model
         if not self.cfg.do_export:
             return
-        self.export_common(model)
-        self.export_custom(model)
+        self.export_common()
+        self.export_custom()
 
-    def export_common(self, model: "CommonModel"):
-        mfa = model.future_mfa
+    def export_common(self):
+        mfa = self._model.future_mfa
+        self.write_metadata()
         if self.cfg.pickle.do_export:
-            fde.export_mfa_to_pickle(mfa=mfa, export_path=self.export_path("pickle", "mfa.pickle"))
-            self.export_model_to_pickle(model=model)
-            pickle.dump(model, open(self.export_path("pickle", "model.pickle"), "wb"))
+            pickle.dump(self._model, open(self.export_path("pickle", "model.pickle"), "wb"))
         if self.cfg.csv.do_export:
+            import flodym.export as fde  # deferred: pulls in plotly and matplotlib
+
             dir_out = self.export_path("csv", "flows")
             fde.export_mfa_flows_to_csv(mfa=mfa, export_directory=dir_out)
             fde.export_mfa_stocks_to_csv(mfa=mfa, export_directory=dir_out)
         if self.cfg.mrindustry.do_export:
-            self.write_mrindustry(model=model)
+            self.write_mrindustry()
         if self.cfg.assumptions.do_export:
             file_out = self.export_path("assumptions", "assumptions.txt")
             with open(file_out, "w") as f:
                 f.write(assumptions_str())
-        if self.cfg.docs.do_export:
-            self.definition_to_markdown(model.definition_future)
-            self.assumptions_to_markdown()
-            self.cfg_to_markdown(cfg=model.cfg)
-        if self.cfg.iamc.do_export:
-            self.write_iamc(model=model)
+        DocumentationExporter(cfg=self.cfg.docs, display_names=self.display_names).export(
+            self._model
+        )
+        if self.cfg.iamc_reporting.do_export:
+            self.write_iamc_reporting()
+        if self.cfg.iamc_raw.do_export:
+            self.write_iamc_raw()
 
-    def export_custom(self, model: "CommonModel"):
+    def export_custom(self):
         pass
 
-    def export_model_to_pickle(self, model: "CommonModel"):
-        material = model.cfg.model.value
-        scenario = model.cfg.model_switches.scenario
-        region_mapping = model.cfg.input.region_mapping
-        datetime_str = datetime.now().strftime("%Y-%m-%d--%H-%M-%S")
-        filename = f"model_{material}_{scenario}_{region_mapping}_{datetime_str}.pickle"
-        export_path = self.export_path("pickle", filename)
-        with open(export_path, "wb") as f:
-            pickle.dump(model, f)
+    @property
+    def iamc_raw_parameters(self) -> dict[str, str]:
+        """Parameters to include in the raw IAMC export, mapped to their units."""
+        return CommonDataExporter._IAMC_RAW_PARAMETERS | self._IAMC_RAW_PARAMETERS
 
     @property
     def model_name(self) -> str:
@@ -141,51 +178,158 @@ class CommonDataExporter(RemindMFABaseModel):
         """
         return []
 
-    def write_iamc(self, model: "CommonModel"):
+    def write_iamc_reporting(self):
+        """Export the selected variables from ``iamc_variables()`` in IAMC nomenclature."""
         iamc_vars = self.iamc_variables()
         if not iamc_vars:
             return
         iamc_vars = self.common_iamc_variables() + iamc_vars
 
-        self._warn_if_iamc_includes_historic(model)
+        end_future = self._model.dims["t"].items[-1]
+        time_items = list(self.cfg.iamc_reporting.years(end_future))
+        self._warn_if_iamc_includes_historical(time_items, "IAMC reporting export")
 
-        mfa = model.future_mfa
-        constants = {"model": self.model_name, "scenario": model.cfg.model_switches.scenario}
+        constants = self.iamc_constants(self._model)
+        mfa = self._model.future_mfa
 
         iamc_dataframe, split_parent_components, region_weights = self._build_all_iamc_df(
-            mfa, iamc_vars, constants
+            mfa, iamc_vars, constants, time_items
         )
 
         self._aggregate_iamc_variables(iamc_dataframe, split_parent_components)
         self._aggregate_iamc_regions(iamc_dataframe, region_weights)
         self._convert_iamc_units(iamc_dataframe)
 
-        iamc_dataframe.to_excel(self.export_path("iamc", "output_iamc.xlsx"))
+        iamc_dataframe.to_excel(self.export_path("iamc_reporting", "iamc_reporting.xlsx"))
 
-    def _warn_if_iamc_includes_historic(self, model: "CommonModel"):
-        """Warn if the configured IAMC export range covers historic years.
+    def iamc_constants(self, model: "CommonModel") -> dict:
+        """IAMC constants to include in every exported variable."""
+        return {"model": self.model_name, "scenario": model.cfg.model_switches.scenario}
 
-        Historic years derive partly from proprietary input data (e.g. WorldSteel), so
-        including them in a shared output risks leaking that data. The last historic year is
-        taken per-material from the model's historic time dimension.
+    def write_iamc_raw(self):
+        """Export all flows, stocks, trades and selected parameters in IAMC format,
+        with variable names derived from the internal names. One file per configured detail level.
         """
-        last_historic_year = model.dims["h"].items[-1]
-        historic = [y for y in self.cfg.iamc.time_items if y <= last_historic_year]
-        if historic:
+        end_future = self._model.dims["t"].items[-1]
+        time_items = list(self.cfg.iamc_raw.years(end_future))
+        self._warn_if_iamc_includes_historical(time_items, "Raw IAMC export")
+        for detail in self.cfg.iamc_raw.detail:
+            self._write_iamc_raw_file(detail, time_items)
+
+    def _write_iamc_raw_file(self, detail: Literal["aggregated", "complete"], time_items: list):
+        import pyam  # deferred: slow to import
+
+        mfa = self._model.future_mfa
+        vname_base = self._model.cfg.model.value
+        constants = self.iamc_constants(self._model)
+
+        df_list = []
+        self._iamc_raw_flows(mfa, vname_base, detail, time_items, df_list)
+        self._iamc_raw_stocks(mfa, vname_base, detail, time_items, df_list)
+        self._iamc_raw_trades(mfa, vname_base, detail, time_items, df_list)
+
+        df_out = pd.concat(df_list)
+        pyam_df = pyam.IamDataFrame(df_out, **constants)
+        self._aggregate_iamc_regions(pyam_df, region_weights={})
+
+        if detail == "complete":
+            df_list = []
+            self._iamc_raw_parameters(mfa, vname_base, time_items, df_list)
+            df_out = pd.concat(df_list)
+            pyam_df_prms = pyam.IamDataFrame(df_out, **constants)
+            pyam_df = pyam_df.append(pyam_df_prms)
+
+        self._convert_iamc_units(pyam_df)
+        pyam_df.to_csv(self.export_path("iamc_raw", f"iamc_raw_{detail}.csv"))
+
+    def _iamc_raw_flows(self, mfa: fd.MFASystem, vname_base, detail, time_items, df_list):
+        for flow in mfa.flows.values():
+            df = self._iamc_raw_df(f"{vname_base}|flows|{flow.name}", flow, detail, time_items)
+            df["unit"] = "t/yr"
+            df_list.append(df)
+
+    def _iamc_raw_stocks(self, mfa, vname_base, detail, time_items, df_list):
+        config = [
+            ("inflow", lambda stock: stock.inflow, "t/yr"),
+            ("outflow", lambda stock: stock.outflow, "t/yr"),
+            ("stock", lambda stock: stock.stock, "t"),
+        ]
+        for stock in mfa.stocks.values():
+            for name, array_func, unit in config:
+                df = self._iamc_raw_df(
+                    vname_base=f"{vname_base}|stocks|{stock.name}|{name}",
+                    array=array_func(stock),
+                    detail=detail,
+                    time_items=time_items,
+                )
+                df["unit"] = unit
+                df_list.append(df)
+
+    def _iamc_raw_trades(self, mfa, vname_base, detail, time_items, df_list):
+        config = [
+            ("export", lambda trade: trade.exports),
+            ("import", lambda trade: trade.imports),
+        ]
+        for name, trade in mfa.trade_set.markets.items():
+            for direction, array_func in config:
+                df = self._iamc_raw_df(
+                    vname_base=f"{vname_base}|trades|{name}|{direction}",
+                    array=array_func(trade),
+                    detail=detail,
+                    time_items=time_items,
+                )
+                df["unit"] = "t/yr"
+                df_list.append(df)
+
+    def _iamc_raw_parameters(self, mfa: fd.MFASystem, vname_base, time_items, df_list):
+        for name, unit in self.iamc_raw_parameters.items():
+            param = mfa.parameters[name]
+            if not isinstance(param, fd.FlodymArray):
+                logging.warning(
+                    f"Raw IAMC export: Skipping non-FlodymArray parameter {param.name} of type {type(param)}"
+                )
+                continue
+            if "h" in param.dims:
+                logging.warning(
+                    f"Raw IAMC export: Skipping parameter {param.name} with historical dim"
+                )
+                continue
+            dims = mfa.dims["t", "r"].union_with(mfa.parameters[name].dims)
+            param = param.cast_to(dims)
+            df = self._fd_array_to_df_for_iamc(
+                f"{vname_base}|parameters|{name}", param, time_items, split_dims="all"
+            )
+            df["unit"] = unit
+            df_list.append(df)
+
+    def _warn_if_iamc_includes_historical(self, time_items: list, export_name: str):
+        """Warn if the configured IAMC export range covers historical years.
+
+        Historical years derive partly from proprietary input data (e.g. WorldSteel), so
+        including them in a shared output risks leaking that data. The last historical year is
+        taken per-material from the model's historical time dimension.
+        """
+        last_historical_year = self._model.dims["h"].items[-1]
+        historical = [y for y in time_items if y <= last_historical_year]
+        if historical:
             logging.warning(
-                f"IAMC export range includes historic years ({historic[0]}-{last_historic_year}), "
+                f"{export_name} range includes historical years ({historical[0]}-{last_historical_year}), "
                 "which may derive from proprietary input data (e.g. WorldSteel). "
                 "Verify you are permitted to share these years before distributing the output."
             )
 
     def _build_all_iamc_df(
-        self, mfa: "CommonMFASystem", iamc_vars: list, constants: dict
+        self,
+        mfa: "CommonMFASystem",
+        iamc_vars: list[IamcVariable],
+        constants: dict,
+        time_items: list,
     ) -> tuple[pyam.IamDataFrame, dict[str, list[str]], dict[str, str]]:
         """Build one IamDataFrame per iamc variable and concatenate them.
 
         Also collects two side-tables consumed by the later aggregation steps:
 
-        - ``split_parent_components`` maps each ``split_name`` parent variable to the exact child
+        - ``split_parent_components`` maps each ``split_dims`` parent variable to the exact child
         variables produced by its split, so the parent is summed from those children
         only. Relying on pyam's default (all direct children of the parent path) would
         wrongly pull in sibling variables under the same path, e.g. "…|Plastics|Per Capita".
@@ -193,14 +337,23 @@ class CommonDataExporter(RemindMFABaseModel):
         instead of a plain sum (e.g. per-capita variables weighted by Population),
         mapping variable -> weight variable.
         """
+        import pyam  # deferred: slow to import
+
         iamc_dataframes = []
         split_parent_components: dict[str, list[str]] = {}
         region_weights: dict[str, str] = {}
         for iamc_var in iamc_vars:
-            iamc_df, variables = self._build_iamc_df(mfa, iamc_var, constants)
+            iamc_df, variables = self._iamc_var_to_iamc_df(mfa, iamc_var, constants, time_items)
             iamc_dataframes.append(iamc_df)
-            if iamc_var.split_name is not None:
-                split_parent_components.setdefault(iamc_var.variable_name, []).extend(variables)
+            if iamc_var.split_dims is not None and iamc_var.aggregate_parent:
+                if iamc_var.variable_name in split_parent_components:
+                    raise ValueError(
+                        f"'{iamc_var.variable_name}' is aggregated from more than one split "
+                        f"(latest via split_dims='{iamc_var.split_dims}'). Each split sums to the "
+                        f"full parent total, so aggregating from two would double-count it. Set "
+                        f"aggregate_parent=False on all but one orthogonal split of this variable."
+                    )
+                split_parent_components[iamc_var.variable_name] = variables
             if iamc_var.region_weight is not None:
                 region_weights.update({v: iamc_var.region_weight for v in variables})
         return pyam.concat(iamc_dataframes), split_parent_components, region_weights
@@ -211,7 +364,7 @@ class CommonDataExporter(RemindMFABaseModel):
         """Sum child variables into their parents (variable-axis aggregation).
 
         Parents come from two sources:
-        - ``split_name`` variables were split into children on export, so each is summed back
+        - ``split_dims`` variables were split into children on export, so each is summed back
           to its parent from exactly the children it produced.
         - ``iamc_aggregates`` adds further parents whose children are separate iamc variables
           (e.g. summing sibling "…|Primary" and "…|Secondary" variables).
@@ -242,117 +395,188 @@ class CommonDataExporter(RemindMFABaseModel):
 
     def _convert_iamc_units(self, iamc_dataframe: pyam.IamDataFrame):
         """Convert the model's base units to the reporting units used in IAMC output."""
-        iamc_dataframe.convert_unit(current="t/yr", to="Mt/yr", inplace=True)
-        iamc_dataframe.convert_unit(current="t", to="Mt", inplace=True)
-        iamc_dataframe.convert_unit(current="t/cap/yr", to="kg/cap/yr", factor=1000, inplace=True)
 
-    def _build_iamc_df(
-        self, mfa: CommonMFASystem, iamc_var: IamcVariable, constants: dict
+        # all units:
+        # {'-', 't', 't/sqm', 'm', 'cap', 'sqm', 'yr', '$/cap/yr', 't/yr', '1/yr'}
+
+        conversions = [
+            {"current": "t/yr", "to": "Mt/yr"},
+            {"current": "t", "to": "Mt"},
+            {"current": "t/cap/yr", "to": "kg/cap/yr", "factor": 1000},
+            {"current": "sqm", "to": "Gsqm", "factor": 1e-9},
+            {"current": "t/sqm", "to": "Mt/Gsqm", "factor": 1e3},
+        ]
+
+        for conv in conversions:
+            iamc_dataframe.convert_unit(**conv, inplace=True)
+
+    def _iamc_var_to_iamc_df(
+        self, mfa: CommonMFASystem, iamc_var: IamcVariable, constants: dict, time_items: list
     ) -> tuple[pyam.IamDataFrame, list[str]]:
         """Build the IamDataFrame for a iamc variable and return it with the variable names it produced."""
-        df = self.to_iamc_df(iamc_var.calculation_function(mfa))
-        df["variable"] = iamc_var.variable_name
-        if iamc_var.split_name is not None:
-            df["variable"] += "|" + df[iamc_var.split_name]
-            df = df.drop(columns=[iamc_var.split_name])
+        import pyam  # deferred: slow to import
 
+        df = self._fd_array_to_df_for_iamc(
+            vname_base=iamc_var.variable_name,
+            array=iamc_var.calculation_function(mfa),
+            time_items=time_items,
+            split_dims=iamc_var.split_dims,
+        )
         variables = list(dict.fromkeys(df["variable"]))
         return pyam.IamDataFrame(df, unit=iamc_var.unit, **constants), variables
+
+    def _iamc_raw_df(
+        self,
+        vname_base: str,
+        array: fd.FlodymArray,
+        detail: Literal["aggregated", "complete"],
+        time_items: list,
+    ) -> pd.DataFrame:
+        """Aggregated variable, plus all split components if ``detail`` is "complete"."""
+        df_agg = self._fd_array_to_df_for_iamc(vname_base, array, time_items, split_dims=None)
+        if detail == "aggregated" or array.dims.letters == ("t", "r"):
+            return df_agg
+        df_complete = self._fd_array_to_df_for_iamc(vname_base, array, time_items, split_dims="all")
+        return pd.concat([df_agg, df_complete], ignore_index=True)
+
+    def _fd_array_to_df_for_iamc(
+        self,
+        vname_base: str,
+        array: fd.FlodymArray,
+        time_items: list,
+        split_dims: Optional[list[str] | Literal["all"]] = None,
+    ) -> pd.DataFrame:
+
+        require_dims_err_msg = (
+            f"Array {array.name} must include 't' or 'h' and 'r' dimensions for IAMC export"
+        )
+        if "r" not in array.dims:
+            raise ValueError(require_dims_err_msg)
+        if ("t" in array.dims) + ("h" in array.dims) != 1:
+            raise ValueError(require_dims_err_msg)
+        base_dims = ("t", "r") if "t" in array.dims else ("h", "r")
+
+        if split_dims is None:
+            split_dims = []
+        elif split_dims == "all":
+            split_dims = [dim.name for dim in array.dims if dim.letter not in ("h", "t", "r")]
+
+        array = array.sum_to(base_dims + tuple(split_dims))
+
+        df = self.to_iamc_df(array, time_items)
+        df = self._merge_index_columns(df, array.dims, vname_base)
+        return df
+
+    def _merge_index_columns(
+        self, df: "pd.DataFrame", dims: fd.DimensionSet, base_name: str
+    ) -> "pd.DataFrame":
+        names = [dim.name for dim in dims if dim.letter not in ("h", "t", "r")]
+        df["variable"] = base_name
+        for name in names:
+            df["variable"] += "|" + df[name].astype(str)
+            df = df.drop(columns=name)
+        return df
 
     def get_mrindustry_variables(self) -> list[RemindInputVariable]:
         """Return the variables to export as REMIND input. Override in subclasses."""
         raise NotImplementedError("Subclasses must implement get_mrindustry_variables method")
 
-    def write_mrindustry(self, model: "CommonModel"):
-        """Write material flows needed as inputs to REMIND."""
-        export_dir = Path(self.export_path("mrindustry"))
-        if export_dir.exists() and export_dir.is_dir():
-            shutil.rmtree(export_dir)
-        export_dir.mkdir(parents=True, exist_ok=True)
+    def write_metadata(self):
+        """Write the code version and input data revision of the export.
 
-        for variable in self.get_mrindustry_variables():
-            df = (
-                variable.calculation_function(model.future_mfa)
-                .to_df()
-                .rename(columns={"value": variable.name})
+        If tracked files have uncommitted changes, they are written next to it as a patch to the
+        commit.
+        A bundled export writes both into the folder that holds its run folders, other exports
+        write them into the run folder.
+        """
+        code_version = CodeVersion.detect()
+        metadata = {
+            "remind_mfa_version": code_version.remind_mfa_version,
+            "git_sha": code_version.git_sha or UNKNOWN,
+            "git_dirty": code_version.git_dirty,
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "input_data_revision": self._model.cfg.input.input_data_revision,
+        }
+        run_path = Path(self.run_path())
+        folder = run_path.parent if self.cfg.bundle_export else run_path
+        with open(folder / self.METADATA_FILENAME, "w", encoding="utf-8") as file:
+            json.dump(metadata, file, indent=2)
+            file.write("\n")
+        patch_path = folder / self.PATCH_FILENAME
+        if code_version.git_patch:
+            patch_path.write_text(
+                code_version.git_patch, encoding="utf-8", errors="surrogateescape", newline=""
             )
+        else:
+            # left by an earlier export of the same commit
+            patch_path.unlink(missing_ok=True)
+
+    def write_mrindustry(self):
+        """Write the results needed as inputs to REMIND."""
+        for variable in self.get_mrindustry_variables():
+            array = variable.calculation_function(self._model.future_mfa)
+            self._check_mrindustry_values(variable.name, array)
+            df = array.to_df().rename(columns={"value": variable.name})
             df.to_csv(self.export_path("mrindustry", f"{variable.name}.csv"))
 
-    def definition_to_markdown(self, definition: RemindMFADefinition):
+    @staticmethod
+    def _check_mrindustry_values(name: str, array: fd.FlodymArray, n_items_shown: int = 5):
+        """Check that a REMIND input variable is free of NaN and negative values.
 
-        if not self.cfg.docs.do_export:
-            return
+        Args:
+            name (str): Name of the variable, used in the error message.
+            array (fd.FlodymArray): Values of the variable.
+            n_items_shown (int): Number of offending dimension items listed in the error message.
+        """
+        for problem, condition in (
+            ("NaN", np.isnan),
+            ("negative", lambda values: values < 0),
+        ):
+            items = array.items_where(condition)
+            if len(items):
+                shown = ", ".join(
+                    f"({', '.join(str(value) for value in item)})" for item in items[:n_items_shown]
+                )
+                raise ValueError(
+                    f"mrindustry variable '{name}' has {len(items)} {problem} values, "
+                    f"e.g. at ({', '.join(array.dims.names)}) = {shown}."
+                )
 
-        dfs = definition.to_dfs()
+    def to_iamc_df(self, array: fd.FlodymArray, time_items: list):
+        time_out = fd.Dimension(name="Time Out", letter="O", items=time_items)
+        time_letter = "t" if "t" in array.dims else "h"
+        df = array[{time_letter: time_out}].to_df(dim_to_columns="Time Out", index=False)
+        df = df.rename(columns={"Region": "region"})
+        return df
 
-        drop_columns = {
-            "dimensions": ["dtype"],
-            "stocks": ["solver", "time_letter"],
-            "flows": ["name_override"],
-        }
-        for name, cols in drop_columns.items():
-            if name in dfs:
-                for col in cols:
-                    if col in dfs[name].columns:
-                        dfs[name] = dfs[name].drop(columns=col, inplace=False)
-
-        def convert_cell(cell: Any) -> str:
-            if isinstance(cell, type):
-                cell = cell.__name__
-            elif isinstance(cell, tuple):
-                cell = ", ".join(cell)
-            elif cell is None:
-                cell = ""
-            cell = self.display_names[str(cell)]
-            return cell.replace("<br>", " ")
-
-        for name, df in dfs.items():
-            df.columns = [self.display_names[col] for col in df.columns]
-            df = df.map(convert_cell)
-            if name == "parameters":
-                # Export parameters as CSV to merge with their source info later
-                df.to_csv(self.export_path("docs", f"definitions/{name}.csv"), index=False)
-            else:
-                df.to_markdown(self.export_path("docs", f"definitions/{name}.md"), index=False)
-
-    def assumptions_to_markdown(self):
-
-        if not self.cfg.docs.do_export:
-            return
-
-        df = assumptions_df()
-        df.to_markdown(self.export_path("docs", "assumptions.md"), index=False)
-
-    def cfg_to_markdown(self, cfg: "CommonCfg"):
-
-        if not self.cfg.docs.do_export:
-            return
-
-        schema_df = type(cfg).to_schema_df()
-        schema_df = schema_df.map(lambda cell: self.display_names[str(cell)])
-        schema_df.to_markdown(self.export_path("docs", "config_schema.md"), index=False)
+    def run_path(self) -> str:
+        """Per-model-run export folder, created once and shared by exporter and visualizer."""
+        if self._run_path is None:
+            if self.cfg.bundle_export:
+                self.cfg.path = batch_export_path(self.cfg.path, self.cfg.prefix)
+            name = (
+                f"{ExportPrefixTemplate(self._model.cfg.export.prefix).fill()}_{self._model.name}_"
+                f"{self._model.cfg.model_switches.scenario}_{self._model.cfg.input.region_mapping}"
+            )
+            if self.cfg.run_suffix:
+                name = f"{name}_{self.cfg.run_suffix}"
+            run_path = Path(self.cfg.path) / name
+            run_path.mkdir(parents=True, exist_ok=True)
+            self._run_path = str(run_path)
+        return self._run_path
 
     def export_path(self, dataset: str, filename: str | None = None) -> str:
         if not hasattr(self.cfg, dataset):
             raise ValueError(f"Dataset {dataset} not found in config")
-        cfg_path = getattr(self.cfg, dataset).path
 
-        if cfg_path is not None:
-            path_tuple = (cfg_path,)
+        if dataset in self.FLAT_DATASETS:
+            base_dir = self.run_path()
         else:
-            path_tuple = (self.cfg.path, dataset)
+            base_dir = os.path.join(self.run_path(), dataset)
 
-        base_dir = os.path.join(*path_tuple)
         if not os.path.isdir(base_dir):
-            os.mkdir(base_dir)
+            Path(base_dir).mkdir(parents=True, exist_ok=True)
 
-        if filename is not None:
-            path_tuple += (filename,)
-
-        return os.path.join(*path_tuple)
-
-    def to_iamc_df(self, array: fd.FlodymArray):
-        time_out = fd.Dimension(name="Time Out", letter="O", items=self.cfg.iamc.time_items)
-        df = array[{"t": time_out}].to_df(dim_to_columns="Time Out", index=False)
-        df = df.rename(columns={"Region": "region"})
-        return df
+        if filename is None:
+            return base_dir
+        return os.path.join(base_dir, filename)

@@ -1,22 +1,24 @@
-| Dimensions    | Origin Process      | Destination Process   |
-|:--------------|:--------------------|:----------------------|
-| t, r          | System environment  | Production: Clinker   |
-| t, r          | Production: Clinker | Market: Clinker       |
-| t, r          | Production: Clinker | System environment    |
-| t, r          | Market: Clinker     | exports               |
-| t, r          | imports             | Market: Clinker       |
-| t, r          | Market: Clinker     | Production: Cement    |
-| t, r          | System environment  | Production: Cement    |
-| t, r          | Production: Cement  | Market: Cement        |
-| t, r          | Market: Cement      | exports               |
-| t, r          | imports             | Market: Cement        |
-| t, r          | Market: Cement      | System environment    |
-| t, r, s, m    | Market: Cement      | Production: Product   |
-| t, r, s, m    | System environment  | Production: Product   |
-| t, r, s, m, k | Production: Product | Use phase             |
-| t, r, s, m, k | Use phase           | End of life           |
-| t, r, s, m, k | End of life         | System environment    |
-| t, r          | exports             | System environment    |
-| t, r          | System environment  | imports               |
-| t, r          | Production: Clinker | Atmosphere            |
-| t, r, c       | Atmosphere          | Carbonation           |
+| Dimensions    | Origin Process         | Destination Process    |
+|:--------------|:-----------------------|:-----------------------|
+| t, r          | System Environment     | Clinker Production     |
+| t, r          | Clinker Production     | Clinker Market         |
+| t, r          | Clinker Production     | Losses                 |
+| t, r          | Clinker Market         | exports                |
+| t, r          | imports                | Clinker Market         |
+| t, r          | Clinker Market         | Cement Production      |
+| t, r          | System Environment     | Cement Production      |
+| t, r          | Cement Production      | Cement Market          |
+| t, r          | Cement Market          | exports                |
+| t, r          | imports                | Cement Market          |
+| t, r, u, m    | Cement Market          | Construction           |
+| t, r, u, m    | System Environment     | Construction           |
+| t, r, u, m, k | Construction           | Use Phase              |
+| t, r          | Construction           | Losses                 |
+| t, r, u, m, k | Use Phase              | Hibernating Stock      |
+| t, r, u, m, k | Use Phase              | End-of-Life Management |
+| t, r, u, m, k | End-of-Life Management | Reuse                  |
+| t, r, u, m, k | Reuse                  | Use Phase              |
+| t, r, u, m, k | End-of-Life Management | End-of-Life Waste      |
+| t, r          | Losses                 | System Environment     |
+| t, r          | exports                | System Environment     |
+| t, r          | System Environment     | imports                |

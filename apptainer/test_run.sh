@@ -14,8 +14,10 @@ mkdir -p "$outdir"
 
 apptainer run --bind "$outdir:/output" "$sif" run --model "$model"
 
-if [ -z "$(ls -A "$outdir/$model/export" 2>/dev/null)" ]; then
-    echo "FAIL: no export files in $outdir/$model/export" >&2
+# each model run exports into its own run folder, named <prefix>_<model>_<scenario>_<regions>
+exports="$(find "$outdir" -path "*_${model}_*" -type f | head -1)"
+if [ -z "$exports" ]; then
+    echo "FAIL: no export files for $model in $outdir" >&2
     exit 1
 fi
-echo "OK: export files present in $outdir/$model/export"
+echo "OK: export files for $model present in $outdir"

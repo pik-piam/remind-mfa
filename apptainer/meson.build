@@ -29,21 +29,24 @@ if not fs.exists(mrmfa_src / 'DESCRIPTION')
 endif
 
 # The madrat archives are not part of the repository; they are
-# copied in from a cluster run, e.g. via scripts/copy_madrat_archive.py mfa-archive.
+# copied in from a cluster run, e.g. via scripts/fetch_from_hpc.py mfa-archive.
 if not fs.is_dir(repo_root / 'madrat_output')
     error(
         'no madrat_output/ directory in ' + repo_root
-        + ' -- fetch the rev*_mfa.tgz archives first, e.g. with scripts/copy_madrat_archive.py mfa-archive',
+        + ' -- fetch the rev*_mfa.tgz archives first, e.g. with scripts/fetch_from_hpc.py mfa-archive',
     )
 endif
 
-# The remind_mfa_data submodule carries the input-data supplements that the
-# archives do not contain; without it the model cannot be built.
-if not fs.exists(repo_root / 'remind_mfa_data' / 'dimensions')
-    error(
-        'remind_mfa_data submodule is empty -- run `git submodule update --init remind_mfa_data`',
-    )
-endif
+# The data_in/legacy submodule carries the parameter files that the archives
+# do not contain, and data_in/piam_mappings the region mappings used to resolve
+# aggregate regions in the scenario files; without them the model cannot run.
+foreach submodule, folder : {'data_in/legacy': 'input_data', 'data_in/piam_mappings': 'regional'}
+    if not fs.is_dir(repo_root / submodule / folder)
+        error(
+            submodule + ' submodule is empty -- run `git submodule update --init ' + submodule + '`',
+        )
+    endif
+endforeach
 
 ## Build context
 # Copy the repository and data into a staging directory, excluding files that are not needed for the build.
@@ -62,13 +65,12 @@ stage_repo = custom_target(
         '--exclude', '*.sif',
         # broken symlink to a file that is not part of the repository
         '--exclude', '/CLAUDE.md',
-        # data/ holds several GB of previous model output; only the plastics
-        # validation table is read at runtime
-        '--include', '/data/',
-        '--include', '/data/plastics/',
-        '--include', '/data/plastics/input/',
-        '--include', '/data/plastics/input/**',
-        '--exclude', '/data/**',
+        # data_out/ holds previous model output (possibly several GB); the input
+        # data in data_in/parameters and data_in/validation is extracted from the
+        # staged archives at image build time instead
+        '--exclude', '/data_out',
+        '--exclude', '/data_in/parameters',
+        '--exclude', '/data_in/validation',
         repo_root + '/', '@OUTPUT@/',
     ],
     console: true,
