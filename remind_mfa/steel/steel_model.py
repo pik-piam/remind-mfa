@@ -230,8 +230,10 @@ class SteelModel(CommonModel[SteelCfg]):
             type="expert estimate",
             name="medium end-use split",
             description=(
-                "Demand end-use split for medium GDP per capita, reflecting the higher construction "
-                "share at medium GDP. Based on the given source and adapted accordingly."
+                "Demand end-use split at the geometric mean of the low- and high-income GDP per "
+                "capita thresholds, reflecting the higher construction share at medium GDP. "
+                "Between the three splits, the split is interpolated over log GDP per capita. "
+                "Based on the given source and adapted accordingly."
             ),
             source="https://steel.gov.in/sites/default/files/2025-03/GSI%20Report.pdf",
         )

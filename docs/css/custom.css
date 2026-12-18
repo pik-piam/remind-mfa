@@ -1,3 +1,9 @@
+/* let wide display equations scroll horizontally instead of overflowing the page */
+.arithmatex {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 /* column width variables — tweak these percentages to adjust layout */
 :root {
   --col-dim: 6%;       /* Dimensions */

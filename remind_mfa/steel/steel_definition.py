@@ -168,7 +168,7 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
         ),
         RemindMFAParameterDefinition(
             name="recovery_rate", dim_letters=("u",),
-            description="Combined collection and recovery rate at end-of-life - share of all end-of life material that is recycled"
+            description="Combined collection and recovery rate at end-of-life - share of end-of-life material (not hibernating or reused) that is recycled"
         ),
         RemindMFAParameterDefinition(
             name="population", dim_letters=("t", "r", "S"),
@@ -216,11 +216,11 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
         ),
         RemindMFAParameterDefinition(
             name="scrap_consumption", dim_letters=("h", "r"),
-            description="Historical scrap consumption",
+            description="Historical scrap consumption, data gaps filled by backcasting and forecasting assumptions",
         ),
         RemindMFAParameterDefinition(
             name="scrap_consumption_no_assumptions", dim_letters=("h", "r"),
-            description="Historical scrap consumption",
+            description="Historical scrap consumption, data gaps only linearly interpolated",
         ),
         # WSA
         RemindMFAParameterDefinition(
