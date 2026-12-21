@@ -1,10 +1,6 @@
 import numpy as np
-from abc import ABC, abstractmethod
 from statistics import NormalDist
-from typing import Any, Callable
-from pydantic import Field, ValidationInfo, field_validator
-from pydantic.dataclasses import dataclass
-from scipy.special import logit
+from typing import Callable
 import flodym as fd
 import logging
 import itertools
@@ -21,173 +17,133 @@ from remind_mfa.cement.cement_mfa_system_bottom_up import (
 )
 
 
-@dataclass(frozen=True)
-class UncertaintyEstimate(ABC):
-    """Uncertainty estimate of a parameter in `CementParameterReconciliation`.
+def log_std_from_relative_std(rel_std: float | fd.FlodymArray) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X with relative standard
+    deviation v: σ = √ln(1 + v²) (Limpert et al. 2001).
 
-    The reconciliation scales each parameter by exp(δ). Every estimate is converted to the
-    standard deviation σ of the log-correction δ, which enters the solver as variance σ².
+    Args:
+        rel_std: Relative standard deviation v ≥ 0 of X (standard deviation / mean).
 
-    Subclasses are pydantic dataclasses: their fields are validated on construction, and
-    checks beyond the field types go into `__post_init__`. Fields of type FlodymArray also
-    accept scalars, which are converted to zero-dimensional FlodymArrays. All FlodymArrays are
-    broadcast to the dimensions along which the parameter is corrected.
+    Returns:
+        Standard deviation σ of ln X.
     """
+    rel_std = _to_flodym_array(rel_std)
+    if np.any(rel_std.values < 0.0):
+        raise ValueError("Relative standard deviation must not be negative.")
+    return (rel_std**2).apply(np.log1p).apply(np.sqrt)
 
-    @field_validator("*", mode="before")
-    @classmethod
-    def scalar_to_flodym_array(cls, value: Any, info: ValidationInfo) -> Any:
-        """Convert a scalar given for a FlodymArray field to a zero-dimensional FlodymArray."""
-        field_type = cls.__pydantic_fields__[info.field_name].annotation
-        if field_type is fd.FlodymArray and isinstance(value, int | float):
-            return fd.FlodymArray.scalar(value)
+
+def log_std_from_factor(factor: float | fd.FlodymArray, confidence: float = 0.9) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X with median m that lies
+    within [m/k, m·k] with probability `confidence`: σ = ln(k) / z, where z is the standard
+    normal quantile of the central interval ±z holding that probability.
+
+    Args:
+        factor: Factor k ≥ 1.
+        confidence: Probability that X lies within the range, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X.
+    """
+    factor = _to_flodym_array(factor)
+    if np.any(factor.values < 1.0):
+        raise ValueError("Factor must be at least 1.")
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("Confidence must lie strictly between 0 and 1.")
+    z_score = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    return factor.apply(np.log) / z_score
+
+
+def log_std_from_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X whose central interval with
+    probability `confidence` spans the width of [lower, upper]. This is `log_std_from_factor`
+    with k = √(upper / lower), i.e. σ = ln(upper / lower) / (2 z).
+
+    Only the width of the bounds in log space determines σ; their position is ignored.
+
+    Args:
+        lower: Lower bound > 0.
+        upper: Upper bound ≥ lower, over the same dimensions as `lower`.
+        confidence: Probability of the central interval, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X.
+    """
+    lower, upper = _to_bounds(lower, upper)
+    if np.any(lower.values <= 0.0) or np.any(lower.values > upper.values):
+        raise ValueError("Bounds must fulfil 0 < lower <= upper.")
+    return log_std_from_factor((upper / lower).apply(np.sqrt), confidence)
+
+
+def log_std_from_ratio_factor(
+    factor: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of independent lognormal quantities X_i such that the
+    ratio of any two lies within [r/k, r·k] around its median r with probability
+    `confidence`: σ = ln(k) / (z √2).
+
+    ln(X_i / X_j) has variance σ_i² + σ_j² = 2 σ², so σ √2 is the σ of `log_std_from_factor`
+    for the ratio. Use it for splits, where only ratios between items matter.
+
+    Args:
+        factor: Factor k ≥ 1. A FlodymArray over the item dimension gives item-specific σ_i.
+        confidence: Probability that the ratio lies within the range, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X_i for each item i.
+    """
+    return log_std_from_factor(factor, confidence) / math.sqrt(2.0)
+
+
+def log_std_from_share_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of two independent lognormal quantities X_1, X_2 whose
+    share p = X_1 / (X_1 + X_2) has a central interval with probability `confidence` that
+    spans the width of [lower, upper] in log-odds.
+
+    Since ln(X_1 / X_2) = logit(p), this is `log_std_from_ratio_factor` with
+    k = √(odds(upper) / odds(lower)), i.e. σ = (logit(upper) - logit(lower)) / (2 z √2).
+    Since logit(1 - p) = -logit(p), the result is the same for bounds on either share:
+    [0.6, 0.8] on p equals [0.2, 0.4] on 1 - p. Only the width of the bounds in log-odds
+    determines σ; their position is ignored.
+
+    Args:
+        lower: Lower bound of the share, 0 < lower.
+        upper: Upper bound of the share, lower ≤ upper < 1, over the same dimensions as `lower`.
+        confidence: Probability of the central interval, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X_i for each of the two items.
+    """
+    lower, upper = _to_bounds(lower, upper)
+    if (
+        np.any(lower.values <= 0.0)
+        or np.any(lower.values > upper.values)
+        or np.any(upper.values >= 1.0)
+    ):
+        raise ValueError("Share bounds must fulfil 0 < lower <= upper < 1.")
+    odds_ratio = (upper / (1.0 - upper)) / (lower / (1.0 - lower))
+    return log_std_from_ratio_factor(odds_ratio.apply(np.sqrt), confidence)
+
+
+def _to_flodym_array(value: float | fd.FlodymArray) -> fd.FlodymArray:
+    """Return `value` as a FlodymArray; scalars become zero-dimensional FlodymArrays."""
+    if isinstance(value, fd.FlodymArray):
         return value
-
-    @abstractmethod
-    def log_std(self) -> fd.FlodymArray:
-        """Standard deviation σ of the log-correction δ."""
+    return fd.FlodymArray.scalar(float(value))
 
 
-@dataclass(frozen=True)
-class RelativeStd(UncertaintyEstimate):
-    """Relative standard deviation v ≥ 0 of a lognormally distributed parameter.
-
-    σ = √ln(1 + v²) (Limpert et al. 2001).
-    """
-
-    rel_std: fd.FlodymArray
-
-    def __post_init__(self):
-        if np.any(self.rel_std.values < 0.0):
-            raise ValueError("Relative standard deviation must not be negative.")
-
-    def log_std(self) -> fd.FlodymArray:
-        return (self.rel_std**2).apply(np.log1p).apply(np.sqrt)
-
-
-@dataclass(frozen=True)
-class LogStd(UncertaintyEstimate):
-    """Standard deviation σ ≥ 0 of the log-correction, given directly. σ = 0 fixes the
-    parameter."""
-
-    sigma: fd.FlodymArray
-
-    def __post_init__(self):
-        if np.any(self.sigma.values < 0.0):
-            raise ValueError("Standard deviation must not be negative.")
-
-    def log_std(self) -> fd.FlodymArray:
-        return self.sigma
-
-
-@dataclass(frozen=True)
-class IntervalEstimate(UncertaintyEstimate, ABC):
-    """Estimate given as a range that contains the true value with probability `confidence`.
-
-    The range is interpreted as the central interval ±z σ of a normal distribution in log
-    space. The confidence level can be set per estimate with the keyword argument
-    `confidence` (0 < confidence < 1), and defaults to 90 %.
-    """
-
-    confidence: float = Field(0.9, gt=0.0, lt=1.0, kw_only=True)
-
-    @property
-    def z(self) -> float:
-        """Standard normal quantile of the central interval with probability `confidence`."""
-        return NormalDist().inv_cdf(0.5 + self.confidence / 2.0)
-
-
-@dataclass(frozen=True)
-class FactorRange(IntervalEstimate):
-    """Positive parameter whose true value lies within [θ/k, θ·k] around its input value θ,
-    with factor k ≥ 1.
-
-    σ = ln(k) / z.
-    """
-
-    factor: fd.FlodymArray
-
-    def __post_init__(self):
-        if np.any(self.factor.values < 1.0):
-            raise ValueError("Factor must be at least 1.")
-
-    def log_std(self) -> fd.FlodymArray:
-        return self.factor.apply(np.log) / self.z
-
-
-@dataclass(frozen=True)
-class ValueBounds(IntervalEstimate):
-    """Positive parameter whose true value lies within [lower, upper], with 0 < lower ≤ upper
-    and both bounds over the same dimensions.
-
-    σ = ln(upper / lower) / (2 z), equal to `FactorRange` with k = √(upper / lower). Only the
-    width of the range is used: the prior stays centred on the input value θ, not on the
-    centre of the bounds.
-    """
-
-    lower: fd.FlodymArray
-    upper: fd.FlodymArray
-
-    def __post_init__(self):
-        if self.lower.dims.letters != self.upper.dims.letters:
-            raise ValueError("Lower and upper bound must have the same dimensions.")
-        if np.any(self.lower.values <= 0.0) or np.any(self.lower.values > self.upper.values):
-            raise ValueError("Bounds must fulfil 0 < lower <= upper.")
-
-    def log_std(self) -> fd.FlodymArray:
-        return (self.upper / self.lower).apply(np.log) / (2.0 * self.z)
-
-
-@dataclass(frozen=True)
-class SplitEstimate(IntervalEstimate, ABC):
-    """Estimate for a split, which the reconciliation only sees as shares.
-
-    The same σ is applied to every item of the split. Only ratios between items are affected
-    by the corrections: the log-ratio of the shares of items i and j has variance
-    σ_i² + σ_j² = 2 σ².
-    """
-
-
-@dataclass(frozen=True)
-class RatioFactor(FactorRange, SplitEstimate):
-    """Split in which the ratio between the shares of any two items lies within [r/k, r·k],
-    with factor k ≥ 1.
-
-    σ = ln(k) / (z √2) per item, i.e. the σ of `FactorRange` divided among two items. If k is
-    a FlodymArray over the split dimension and differs between items, the log-ratio of items
-    i and j has variance σ_i² + σ_j².
-    """
-
-    def log_std(self) -> fd.FlodymArray:
-        return super().log_std() / math.sqrt(2.0)
-
-
-@dataclass(frozen=True)
-class ShareBounds(SplitEstimate):
-    """Split with two items in which the share of one item lies within [lower, upper], with
-    0 < lower ≤ upper < 1 and both bounds over the same dimensions.
-
-    σ = (logit(upper) - logit(lower)) / (2 z √2) per item, equal to `RatioFactor` with
-    k = √(odds(upper) / odds(lower)). The result is the same whichever item the bounds refer
-    to: bounds [0.6, 0.8] on one item equal bounds [0.2, 0.4] on the other.
-    """
-
-    lower: fd.FlodymArray
-    upper: fd.FlodymArray
-
-    def __post_init__(self):
-        if self.lower.dims.letters != self.upper.dims.letters:
-            raise ValueError("Lower and upper bound must have the same dimensions.")
-        if (
-            np.any(self.lower.values <= 0.0)
-            or np.any(self.lower.values > self.upper.values)
-            or np.any(self.upper.values >= 1.0)
-        ):
-            raise ValueError("Share bounds must fulfil 0 < lower <= upper < 1.")
-
-    def log_std(self) -> fd.FlodymArray:
-        logit_width = self.upper.apply(logit) - self.lower.apply(logit)
-        return logit_width / (2.0 * self.z * math.sqrt(2.0))
+def _to_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray
+) -> tuple[fd.FlodymArray, fd.FlodymArray]:
+    """Return both bounds as FlodymArrays, checking that they have the same dimensions."""
+    lower, upper = _to_flodym_array(lower), _to_flodym_array(upper)
+    if lower.dims.letters != upper.dims.letters:
+        raise ValueError("Lower and upper bound must have the same dimensions.")
+    return lower, upper
 
 
 class CementParameterReconciliation:
@@ -207,14 +163,14 @@ class CementParameterReconciliation:
             minimize    δᵀ Q⁻¹ δ                       small, uncertainty-weighted corrections
             subject to  r(δ) = ln S_TD - ln S_BU = 0   the two models agree
 
-        where Q = diag(σ_p,k²) and σ_p,k is the standard deviation of the log-correction of
-        parameter p, derived from its `UncertaintyEstimate` (e.g. σ² = ln(1 + v²) for a
-        lognormal parameter with relative standard deviation v, see `RelativeStd`).
-        Parameters with zero uncertainty are fixed. The constraint is non-linear in δ,
-        so it is linearised around the current
-        estimate δ⁽ⁿ⁾ and the linear problem is solved repeatedly, following the weighted
-        least-squares data reconciliation of Cencic (2016), doi: 10.1016/j.serj.2016.06.002,
-        with measurements δ = 0 (no correction a priori). Each iteration n evaluates
+        where Q = diag(σ_p,k²) and σ_p,k is the standard deviation of δ_p,k. As
+        θ'_p,k = θ_p,k exp(δ_p,k), the corrected parameter is lognormal with median θ_p,k and
+        log-space standard deviation σ_p,k, which `uncertainty_estimates` gives via the
+        `log_std_from_*` functions. Parameters with zero uncertainty are fixed. The constraint
+        is non-linear in δ, so it is linearised around the current estimate δ⁽ⁿ⁾ and the
+        linear problem is solved repeatedly, following the weighted least-squares data
+        reconciliation of Cencic (2016), doi: 10.1016/j.serj.2016.06.002, with measurements
+        δ = 0 (no correction a priori). Each iteration n evaluates
 
             r⁽ⁿ⁾ = r(δ⁽ⁿ⁾)                   the residual of all comparisons j
             J⁽ⁿ⁾ = ∂r / ∂δ at δ⁽ⁿ⁾           the Jacobian, via forward finite differences,
@@ -750,33 +706,33 @@ class CementParameterReconciliation:
             raise ValueError(f"Uncertainty estimates missing for {sorted(missing)}.")
         variances = {}
         for prm_name in prm_names:
-            log_std = estimates[prm_name].log_std()
-            variance = (log_std**2).cast_to(self.prms_adj_dims[prm_name])
+            variance = (estimates[prm_name] ** 2).cast_to(self.prms_adj_dims[prm_name])
             variances[prm_name] = self.flatten_fd_to_np(variance)
         return variances
 
-    def uncertainty_estimates(self) -> dict[str, UncertaintyEstimate]:
-        """Uncertainty estimate of every parameter used by the top-down and bottom-up stock
-        models. Entries for parameters the models do not use are ignored, but every key must
-        be a parameter (checked in `calc_variances`)."""
+    def uncertainty_estimates(self) -> dict[str, fd.FlodymArray]:
+        """Standard deviation σ of the log-correction of every parameter used by the top-down
+        and bottom-up stock models.
+        Entries for parameters the models do not use are ignored, but every key must be a
+        parameter (checked in `calc_variances`)."""
         # fmt: off
         return dict(
             # BU parameters
-            population=LogStd(0.0), # drivers stay unchanged
-            floorspace_pc=LogStd(0.0), # drivers stay unchanged
-            floorspace_net_to_gross=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # net2gross factor poorly parameterized, supposed to not only capture building geometry, but also e.g. unregistered floorspace
-            concrete_building_mi=FactorRange(1.3 + 0.5 * self.prms["development_weight"]), # Based on RASMI: poor data quality in global south => higher uncertainty for low GDP regions
-            structure_split=RatioFactor(1.8), # based on GEM
-            residential_type_split=RatioFactor(1.8), # derived from GEM
-            unoccupied_floorspace_share=FactorRange(fd.FlodymArray(dims=fd.DimensionSet(dim_list=[self.common_end_use]),values=np.array([1.5, 1.8]),)),  # lower data quality for Commercial than Residential: Commercial based on expert estimate
+            population=log_std_from_relative_std(0.0), # drivers stay unchanged
+            floorspace_pc=log_std_from_relative_std(0.0), # drivers stay unchanged
+            floorspace_net_to_gross=log_std_from_factor(1.3 + 0.5 * self.prms["development_weight"]), # net2gross factor poorly parameterized, supposed to not only capture building geometry, but also e.g. unregistered floorspace
+            concrete_building_mi=log_std_from_factor(1.3 + 0.5 * self.prms["development_weight"]), # Based on RASMI: poor data quality in global south => higher uncertainty for low GDP regions
+            structure_split=log_std_from_ratio_factor(1.8), # based on GEM
+            residential_type_split=log_std_from_ratio_factor(1.8), # derived from GEM
+            unoccupied_floorspace_share=log_std_from_factor(fd.FlodymArray(dims=fd.DimensionSet(dim_list=[self.common_end_use]),values=np.array([1.5, 1.8]),)),  # lower data quality for Commercial than Residential: Commercial based on expert estimate
             # TD parameters
-            cement_production=LogStd(0.0), # high quality data based on Andrew 2019
-            cement_loss_rate=FactorRange(5.0), # high uncertainty but low impact
-            cement_ratio=ValueBounds(0.1, 0.15), # range as reported in ODYM 2.4 3_MC_CementContentConcrete_V1.0
-            construction_material_split=ShareBounds(0.65, 0.90), # estimate for concrete share
-            end_use_split=RatioFactor(2.2), # high uncertainty, high impact
-            lifetime_mean=FactorRange(1.3), # medium uncertainty, medium impact
-            lifetime_rel_std=LogStd(0.0), # fixed
+            cement_production=log_std_from_relative_std(0.0), # high quality data based on Andrew 2019
+            cement_loss_rate=log_std_from_factor(5.0), # high uncertainty but low impact
+            cement_ratio=log_std_from_bounds(0.1, 0.15), # range as reported in ODYM 2.4 3_MC_CementContentConcrete_V1.0
+            construction_material_split=log_std_from_share_bounds(0.65, 0.90), # estimate for concrete share
+            end_use_split=log_std_from_ratio_factor(2.2), # high uncertainty, high impact
+            lifetime_mean=log_std_from_factor(1.3), # medium uncertainty, medium impact
+            lifetime_rel_std=log_std_from_relative_std(0.0), # fixed
         )
         # fmt: on
 
