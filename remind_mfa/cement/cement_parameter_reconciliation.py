@@ -17,135 +17,6 @@ from remind_mfa.cement.cement_mfa_system_bottom_up import (
 )
 
 
-def log_std_from_relative_std(rel_std: float | fd.FlodymArray) -> fd.FlodymArray:
-    """Log-space standard deviation σ of a lognormal quantity X with relative standard
-    deviation v: σ = √ln(1 + v²) (Limpert et al. 2001).
-
-    Args:
-        rel_std: Relative standard deviation v ≥ 0 of X (standard deviation / mean).
-
-    Returns:
-        Standard deviation σ of ln X.
-    """
-    rel_std = _to_flodym_array(rel_std)
-    if np.any(rel_std.values < 0.0):
-        raise ValueError("Relative standard deviation must not be negative.")
-    return (rel_std**2).apply(np.log1p).apply(np.sqrt)
-
-
-def log_std_from_factor(factor: float | fd.FlodymArray, confidence: float = 0.9) -> fd.FlodymArray:
-    """Log-space standard deviation σ of a lognormal quantity X with median m that lies
-    within [m/k, m·k] with probability `confidence`: σ = ln(k) / z, where z is the standard
-    normal quantile of the central interval ±z holding that probability.
-
-    Args:
-        factor: Factor k ≥ 1.
-        confidence: Probability that X lies within the range, 0 < confidence < 1.
-
-    Returns:
-        Standard deviation σ of ln X.
-    """
-    factor = _to_flodym_array(factor)
-    if np.any(factor.values < 1.0):
-        raise ValueError("Factor must be at least 1.")
-    if not 0.0 < confidence < 1.0:
-        raise ValueError("Confidence must lie strictly between 0 and 1.")
-    z_score = NormalDist().inv_cdf(0.5 + confidence / 2.0)
-    return factor.apply(np.log) / z_score
-
-
-def log_std_from_bounds(
-    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
-) -> fd.FlodymArray:
-    """Log-space standard deviation σ of a lognormal quantity X whose central interval with
-    probability `confidence` spans the width of [lower, upper]. This is `log_std_from_factor`
-    with k = √(upper / lower), i.e. σ = ln(upper / lower) / (2 z).
-
-    Only the width of the bounds in log space determines σ; their position is ignored.
-
-    Args:
-        lower: Lower bound > 0.
-        upper: Upper bound ≥ lower, over the same dimensions as `lower`.
-        confidence: Probability of the central interval, 0 < confidence < 1.
-
-    Returns:
-        Standard deviation σ of ln X.
-    """
-    lower, upper = _to_bounds(lower, upper)
-    if np.any(lower.values <= 0.0) or np.any(lower.values > upper.values):
-        raise ValueError("Bounds must fulfil 0 < lower <= upper.")
-    return log_std_from_factor((upper / lower).apply(np.sqrt), confidence)
-
-
-def log_std_from_ratio_factor(
-    factor: float | fd.FlodymArray, confidence: float = 0.9
-) -> fd.FlodymArray:
-    """Log-space standard deviation σ of independent lognormal quantities X_i such that the
-    ratio of any two lies within [r/k, r·k] around its median r with probability
-    `confidence`: σ = ln(k) / (z √2).
-
-    ln(X_i / X_j) has variance σ_i² + σ_j² = 2 σ², so σ √2 is the σ of `log_std_from_factor`
-    for the ratio. Use it for splits, where only ratios between items matter.
-
-    Args:
-        factor: Factor k ≥ 1. A FlodymArray over the item dimension gives item-specific σ_i.
-        confidence: Probability that the ratio lies within the range, 0 < confidence < 1.
-
-    Returns:
-        Standard deviation σ of ln X_i for each item i.
-    """
-    return log_std_from_factor(factor, confidence) / math.sqrt(2.0)
-
-
-def log_std_from_share_bounds(
-    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
-) -> fd.FlodymArray:
-    """Log-space standard deviation σ of two independent lognormal quantities X_1, X_2 whose
-    share p = X_1 / (X_1 + X_2) has a central interval with probability `confidence` that
-    spans the width of [lower, upper] in log-odds.
-
-    Since ln(X_1 / X_2) = logit(p), this is `log_std_from_ratio_factor` with
-    k = √(odds(upper) / odds(lower)), i.e. σ = (logit(upper) - logit(lower)) / (2 z √2).
-    Since logit(1 - p) = -logit(p), the result is the same for bounds on either share:
-    [0.6, 0.8] on p equals [0.2, 0.4] on 1 - p. Only the width of the bounds in log-odds
-    determines σ; their position is ignored.
-
-    Args:
-        lower: Lower bound of the share, 0 < lower.
-        upper: Upper bound of the share, lower ≤ upper < 1, over the same dimensions as `lower`.
-        confidence: Probability of the central interval, 0 < confidence < 1.
-
-    Returns:
-        Standard deviation σ of ln X_i for each of the two items.
-    """
-    lower, upper = _to_bounds(lower, upper)
-    if (
-        np.any(lower.values <= 0.0)
-        or np.any(lower.values > upper.values)
-        or np.any(upper.values >= 1.0)
-    ):
-        raise ValueError("Share bounds must fulfil 0 < lower <= upper < 1.")
-    odds_ratio = (upper / (1.0 - upper)) / (lower / (1.0 - lower))
-    return log_std_from_ratio_factor(odds_ratio.apply(np.sqrt), confidence)
-
-
-def _to_flodym_array(value: float | fd.FlodymArray) -> fd.FlodymArray:
-    """Return `value` as a FlodymArray; scalars become zero-dimensional FlodymArrays."""
-    if isinstance(value, fd.FlodymArray):
-        return value
-    return fd.FlodymArray.scalar(float(value))
-
-
-def _to_bounds(
-    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray
-) -> tuple[fd.FlodymArray, fd.FlodymArray]:
-    """Return both bounds as FlodymArrays, checking that they have the same dimensions."""
-    lower, upper = _to_flodym_array(lower), _to_flodym_array(upper)
-    if lower.dims.letters != upper.dims.letters:
-        raise ValueError("Lower and upper bound must have the same dimensions.")
-    return lower, upper
-
-
 class CementParameterReconciliation:
     """Reconcile parameters of the top-down (S_TD) and bottom-up (S_BU) cement stock models.
 
@@ -761,6 +632,134 @@ class CementParameterReconciliation:
         split_sum = split.sum_over(split.dims[dim_name].letter)
         split[...] = split / split_sum
 
+
+def log_std_from_relative_std(rel_std: float | fd.FlodymArray) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X with relative standard
+    deviation v: σ = √ln(1 + v²) (Limpert et al. 2001).
+
+    Args:
+        rel_std: Relative standard deviation v ≥ 0 of X (standard deviation / mean).
+
+    Returns:
+        Standard deviation σ of ln X.
+    """
+    rel_std = _to_flodym_array(rel_std)
+    if np.any(rel_std.values < 0.0):
+        raise ValueError("Relative standard deviation must not be negative.")
+    return (rel_std**2).apply(np.log1p).apply(np.sqrt)
+
+
+def log_std_from_factor(factor: float | fd.FlodymArray, confidence: float = 0.9) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X with median m that lies
+    within [m/k, m·k] with probability `confidence`: σ = ln(k) / z, where z is the standard
+    normal quantile of the central interval ±z holding that probability.
+
+    Args:
+        factor: Factor k ≥ 1.
+        confidence: Probability that X lies within the range, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X.
+    """
+    factor = _to_flodym_array(factor)
+    if np.any(factor.values < 1.0):
+        raise ValueError("Factor must be at least 1.")
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("Confidence must lie strictly between 0 and 1.")
+    z_score = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    return factor.apply(np.log) / z_score
+
+
+def log_std_from_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of a lognormal quantity X whose central interval with
+    probability `confidence` spans the width of [lower, upper]. This is `log_std_from_factor`
+    with k = √(upper / lower), i.e. σ = ln(upper / lower) / (2 z).
+
+    Only the width of the bounds in log space determines σ; their position is ignored.
+
+    Args:
+        lower: Lower bound > 0.
+        upper: Upper bound ≥ lower, over the same dimensions as `lower`.
+        confidence: Probability of the central interval, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X.
+    """
+    lower, upper = _to_bounds(lower, upper)
+    if np.any(lower.values <= 0.0) or np.any(lower.values > upper.values):
+        raise ValueError("Bounds must fulfil 0 < lower <= upper.")
+    return log_std_from_factor((upper / lower).apply(np.sqrt), confidence)
+
+
+def log_std_from_ratio_factor(
+    factor: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of independent lognormal quantities X_i such that the
+    ratio of any two lies within [r/k, r·k] around its median r with probability
+    `confidence`: σ = ln(k) / (z √2).
+
+    ln(X_i / X_j) has variance σ_i² + σ_j² = 2 σ², so σ √2 is the σ of `log_std_from_factor`
+    for the ratio. Use it for splits, where only ratios between items matter.
+
+    Args:
+        factor: Factor k ≥ 1. A FlodymArray over the item dimension gives item-specific σ_i.
+        confidence: Probability that the ratio lies within the range, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X_i for each item i.
+    """
+    return log_std_from_factor(factor, confidence) / math.sqrt(2.0)
+
+
+def log_std_from_share_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray, confidence: float = 0.9
+) -> fd.FlodymArray:
+    """Log-space standard deviation σ of two independent lognormal quantities X_1, X_2 whose
+    share p = X_1 / (X_1 + X_2) has a central interval with probability `confidence` that
+    spans the width of [lower, upper] in log-odds.
+
+    Since ln(X_1 / X_2) = logit(p), this is `log_std_from_ratio_factor` with
+    k = √(odds(upper) / odds(lower)), i.e. σ = (logit(upper) - logit(lower)) / (2 z √2).
+    Since logit(1 - p) = -logit(p), the result is the same for bounds on either share:
+    [0.6, 0.8] on p equals [0.2, 0.4] on 1 - p. Only the width of the bounds in log-odds
+    determines σ; their position is ignored.
+
+    Args:
+        lower: Lower bound of the share, 0 < lower.
+        upper: Upper bound of the share, lower ≤ upper < 1, over the same dimensions as `lower`.
+        confidence: Probability of the central interval, 0 < confidence < 1.
+
+    Returns:
+        Standard deviation σ of ln X_i for each of the two items.
+    """
+    lower, upper = _to_bounds(lower, upper)
+    if (
+        np.any(lower.values <= 0.0)
+        or np.any(lower.values > upper.values)
+        or np.any(upper.values >= 1.0)
+    ):
+        raise ValueError("Share bounds must fulfil 0 < lower <= upper < 1.")
+    odds_ratio = (upper / (1.0 - upper)) / (lower / (1.0 - lower))
+    return log_std_from_ratio_factor(odds_ratio.apply(np.sqrt), confidence)
+
+
+def _to_flodym_array(value: float | fd.FlodymArray) -> fd.FlodymArray:
+    """Return `value` as a FlodymArray; scalars become zero-dimensional FlodymArrays."""
+    if isinstance(value, fd.FlodymArray):
+        return value
+    return fd.FlodymArray.scalar(float(value))
+
+
+def _to_bounds(
+    lower: float | fd.FlodymArray, upper: float | fd.FlodymArray
+) -> tuple[fd.FlodymArray, fd.FlodymArray]:
+    """Return both bounds as FlodymArrays, checking that they have the same dimensions."""
+    lower, upper = _to_flodym_array(lower), _to_flodym_array(upper)
+    if lower.dims.letters != upper.dims.letters:
+        raise ValueError("Lower and upper bound must have the same dimensions.")
+    return lower, upper
 
 class DependencyTracker(dict):
     """Dictionary that tracks accessed keys."""
