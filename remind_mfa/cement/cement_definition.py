@@ -243,11 +243,11 @@ def get_cement_definition(
 scenario_parameters = [
     PlainDataPointDefinition(
         name="development_gdppc_low",
-        description="GDP per capita (PPP) below which splits fully converge to their global means.",
+        description="GDP per capita (PPP) below which parameters fully converge to their global means.",
     ),
     PlainDataPointDefinition(
         name="development_gdppc_high",
-        description="GDP per capita (PPP) above which regions keep their own splits.",
+        description="GDP per capita (PPP) above which regions keep their own parameter values.",
     ),
     ExtrapolationDefinition(
         name="clinker_ratio",
@@ -258,6 +258,19 @@ scenario_parameters = [
         name="cement_ratio",
         dim_letters=("r", "m"),
         description="Mass share of cement in newly produced construction materials (concrete/mortar).",
+    ),
+    ExtrapolationDefinition(
+        name="cement_loss_rate",
+        dim_letters=("r",),
+        blending_function="poly_mix",
+        description="Share of cement lost during construction.",
+    ),
+    ExtrapolationDefinition(
+        name="construction_material_split",
+        dim_letters=("r", "m"),
+        blending_function="poly_mix",
+        split_dimension_letter="m",
+        description="Split of cement use into construction materials (concrete/mortar).",
     ),
     # cement lifetime is time-dependent and therefore needs (constant) extrapolation first
     ExtrapolationDefinition(

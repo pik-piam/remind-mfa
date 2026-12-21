@@ -14,7 +14,7 @@ from remind_mfa.cement.cement_mfa_system_bottom_up import (
     extend_end_use_intensive,
 )
 from remind_mfa.common.assumptions_doc import add_assumption_doc
-from remind_mfa.common.data_blending import blend, blend_regional_with_global_mean
+from remind_mfa.common.data_blending import blend
 from remind_mfa.cement.cement_mfa_system_historical import InflowDrivenHistoricalCementMFASystem
 from remind_mfa.cement.cement_mfa_system_future import StockDrivenCementMFASystem
 from remind_mfa.cement.cement_mappings import CementDisplayNames
@@ -153,17 +153,18 @@ class CementModel(CommonModel[CementCfg]):
         # its GDP-weighted global mean by the development weight (low-GDP regions converge to the
         # global mean, high-GDP regions keep their own split)
         prm = self.parameters
-        last_historical_year = self.dims["h"].items[-1]
-        gdp = (
-            prm["gdppc"][{"t": last_historical_year}]
-            * prm["population"][{"t": last_historical_year}]
-        )
-        prm["end_use_split_limit"] = blend_regional_with_global_mean(
-            regional_values=prm["end_use_split"][{"h": last_historical_year}],
-            mean_weights=gdp,
+        self.add_global_mean_target(
+            "end_use_split",
+            weights=prm["gdppc"] * prm["population"],
             global_share=prm["development_weight"],
-            name="end_use_split_limit",
+            target_name="end_use_split_limit",
         )
+        for name in ("cement_ratio", "cement_loss_rate", "construction_material_split"):
+            self.add_global_mean_target(
+                name,
+                weights=prm["gdppc"] * prm["population"],
+                global_share=prm["development_weight"],
+            )
 
         # construct lifetime std from (reconciled) mean and relative std
         lifetime_std = fd.Parameter(dims=prm["lifetime_mean"].dims, name="lifetime_std")
@@ -175,29 +176,35 @@ class CementModel(CommonModel[CementCfg]):
 
     def calculate_bottom_up_scenario_parameters(self):
 
-        # derive mean residential type and structure splits from global weighted average
         prm = self.parameters
-        floorspace = BU.calc_total_floorspace(prm)[{"t": self.dims["h"].items[-1]}]
+        gdp = prm["gdppc"] * prm["population"]
+        for name in (
+            "floorspace_net_to_gross",
+            "unoccupied_floorspace_share",
+            "residential_type_split",
+        ):
+            self.add_global_mean_target(name, weights=gdp, global_share=prm["development_weight"])
 
-        # residential type split target
-        res_floorspace = floorspace[{"c": "Residential"}]
-        prm["residential_type_split_mean"] = blend_regional_with_global_mean(
-            regional_values=prm["residential_type_split"],
-            mean_weights=res_floorspace,
+        # structure split and concrete material intensity: GDP weights times the market share
+        # of the building type (and structure) in the region's floorspace, so that a region
+        # does not dominate the mean of a building type or structure it hardly uses.
+        floorspace_bu = expand_common_to_bu(self.at_last_historical_year(prm["floorspace_pc"]), prm)
+        structure_market_share = (
+            (floorspace_bu * prm["structure_split"]).get_shares_over(("b", "s")).maximum(1e-6)
+        )
+        structure_split_mean = self.add_global_mean_target(
+            "structure_split",
+            weights=gdp * structure_market_share.sum_over("s"),
             global_share=prm["development_weight"],
-            name="residential_type_split_mean",
+        )
+        self.add_global_mean_target(
+            "concrete_building_mi",
+            weights=gdp * structure_market_share,
+            global_share=prm["development_weight"],
         )
 
-        # structure split target: global weighted mean without other structures,
-        # with a floor on the timber share
-        bu_floorspace = expand_common_to_bu(floorspace, prm)
-        structure_split_mean = blend_regional_with_global_mean(
-            regional_values=prm["structure_split"],
-            mean_weights=bu_floorspace,
-            global_share=prm["development_weight"],
-            name="structure_split_mean",
-        )
-        prm["structure_split_mean"] = self.set_structure_share(
+        # structure split target without other structures, with a floor on the timber share
+        structure_split_mean = self.set_structure_share(
             structure_split_mean, "Other Structure", 0.0
         )
         add_assumption_doc(
@@ -211,10 +218,10 @@ class CementModel(CommonModel[CementCfg]):
             ),
         )
 
-        timber = prm["structure_split_mean"][{"s": "Timber Structure"}]
+        timber = structure_split_mean[{"s": "Timber Structure"}]
         floor = self.scenario_parameters["min_timber_share"].cast_to(timber.dims)
         prm["structure_split_target"] = self.set_structure_share(
-            prm["structure_split_mean"], "Timber Structure", timber.maximum(floor)
+            structure_split_mean, "Timber Structure", timber.maximum(floor)
         )
         add_assumption_doc(
             type="model switch",

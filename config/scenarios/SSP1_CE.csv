@@ -7,7 +7,7 @@ lifetime_factor_nature,all,1.2,,,
 
 # --- Cement ---
 clinker_ratio,cement,0.5,"{year: 2060, type: target}",,Source: GCCA NZ
-cement_ratio,cement,0.85,,,Cement content of new concrete and mortar reduced by factor
+cement_ratio,cement,0.85,"{type: factor}",,Cement content of new concrete and mortar reduced by factor
 reuse_share,cement,0.2,,"{Construction Material: Concrete}",
-concrete_building_mi,cement,0.8,,,
+concrete_building_mi,cement,0.8,"{type: factor}",,
 min_timber_share,cement,0.2,,,Timber structures reach at least 20% of newly constructed floor area
