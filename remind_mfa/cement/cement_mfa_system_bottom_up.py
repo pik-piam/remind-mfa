@@ -101,7 +101,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         super().compute(combined_stock, historical_trade)
 
     def compute_floorspace_stock(self):
-        """Calculate the floorspace inflow from stock change + lifetime (stock-driven)."""
+        """Calculate the net floorspace inflow from stock change + lifetime (stock-driven)."""
         prm = self.parameters
         stk = self.stocks
 
@@ -298,15 +298,16 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
 
     @staticmethod
     def calc_total_floorspace(prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
-        """Total gross floorspace stock (m2) by common end use (c).
+        """Total net floorspace stock (m2) by common end use (c).
 
-        Computed from the occupied net floorspace per capita, the population and the
-        net-to-gross ratio. The floorspace is scaled up from occupied to total stock
-        (including vacant floorspace and, for residential, second homes) by the unoccupied
-        floorspace share (share of the total stock): total = occupied / (1 - share).
+        Computed from the occupied net floorspace per capita and the population. The
+        floorspace is scaled up from occupied to total stock (including vacant floorspace
+        and, for residential, second homes) by the unoccupied floorspace share (share of
+        the total stock): total = occupied / (1 - share).
+        The net-to-gross ratio is a property of a building fixed at construction and is
+        therefore applied to the inflow only (see `concrete_from_floorspace`).
         """
-        floorspace_pc = prm["floorspace_pc"]
-        floorspace = floorspace_pc * prm["population"] * prm["floorspace_net_to_gross"]
+        floorspace = prm["floorspace_pc"] * prm["population"]
         floorspace = floorspace / (1.0 - prm["unoccupied_floorspace_share"])
         return floorspace
 
@@ -314,12 +315,14 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
     def concrete_from_floorspace(
         floorspace: fd.FlodymArray, prm: dict[str, fd.FlodymArray]
     ) -> fd.FlodymArray:
-        """Concrete quantity (stock or inflow) from a floorspace quantity (resolved by
+        """Concrete quantity (stock or inflow) from a net floorspace quantity (resolved by
         common end use c), resolved by bottom-up end use (b) and structure (s).
+        The net floorspace is converted to gross floorspace with the net-to-gross ratio.
         The splits always sum to 1; `get_shares_over` re-asserts this to signal to the
         reconciliation optimizer that changing the sum has no effect.
         """
-        floorspace_bu = expand_common_to_bu(floorspace, prm)
+        gross_floorspace = floorspace * prm["floorspace_net_to_gross"]
+        floorspace_bu = expand_common_to_bu(gross_floorspace, prm)
         structure_shares = prm["structure_split"].get_shares_over(("s",))
         concrete = floorspace_bu * structure_shares * prm["concrete_building_mi"]
         return concrete

@@ -320,8 +320,9 @@ class CementParameterReconciliation:
     def reduce_prm(self, prm_name: str, prm: fd.Parameter) -> fd.Parameter:
         """Reduce a parameter to the dimensions used during reconciliation."""
         # remove time dimension (not strictly necessary but improves performance)
-        if prm_name in ["floorspace_pc", "population"]:
-            prm = prm[{"t": self._year_of_reconciliation}]
+        if prm_name in ["floorspace_pc", "population", "floorspace_net_to_gross"]:
+            if "t" in prm.dims.letters:
+                prm = prm[{"t": self._year_of_reconciliation}]
         return prm
 
     @staticmethod
