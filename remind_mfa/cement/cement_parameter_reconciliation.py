@@ -761,6 +761,7 @@ def _to_bounds(
         raise ValueError("Lower and upper bound must have the same dimensions.")
     return lower, upper
 
+
 class DependencyTracker(dict):
     """Dictionary that tracks accessed keys."""
 
