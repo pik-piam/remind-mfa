@@ -172,6 +172,8 @@ def preprocess() -> None:
             "--rerun-incomplete",
         ],
         ATLAS_DATA_PIPELINE_ROOT,
+        # Copy the model inputs into our submodule
+        environment={"ATLAS_TRADE_REPO": str(ATLAS_TRADE_ROOT)},
     )
 
 

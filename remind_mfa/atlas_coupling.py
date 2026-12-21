@@ -4,7 +4,7 @@ import math
 import os
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -622,8 +622,17 @@ def copy_trade_to_mfa(
     return imports_path, exports_path
 
 
-def execute_command(command: Sequence[str], cwd: Path) -> None:
-    """Run one external command."""
-    rendered = " ".join(command)
-    print(f"cwd={Path(cwd)} command={rendered}")
-    subprocess.run(list(command), cwd=cwd, check=True)
+def execute_command(
+    command: Sequence[str], cwd: Path, environment: Mapping[str, str] | None = None
+) -> None:
+    """Run one external command.
+
+    Args:
+        command: The command and its arguments.
+        cwd: Working directory of the command.
+        environment: Variables set for the command on top of the current environment.
+    """
+    environment = dict(environment or {})
+    settings = [f"{key}={value}" for key, value in environment.items()]
+    print(" ".join([f"cwd={Path(cwd)}", *settings, f"command={' '.join(command)}"]))
+    subprocess.run(list(command), cwd=cwd, env=os.environ | environment, check=True)
