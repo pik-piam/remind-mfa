@@ -19,6 +19,7 @@ from remind_mfa.common.data_blending import (
     BLEND_TYPES,
     PDController,
     blend,
+    blend_regional_with_global_mean,
     blending_factor,
     critically_damped_blend,
 )
@@ -47,15 +48,9 @@ def dimset(*dims) -> fd.DimensionSet:
 
 def make_scn(definition: ExtrapolationDefinition, scn_dims, rows) -> ExtrapolationScenarioParameter:
     """Build a scenario parameter and apply (value, index, extras) rows like CSV rows."""
-    scn = ExtrapolationScenarioParameter(
-        definition=definition,
-        value=fd.Parameter(
-            name=definition.name, dims=scn_dims, values=np.zeros(scn_dims.shape, dtype=object)
-        ),
-    )
+    scn = ExtrapolationScenarioParameter(definition=definition, dims=scn_dims)
     for value, index, extras in rows:
-        scn.set_value(value, index)
-        scn.set_extras(extras, index)
+        scn.add_row(value, index, extras)
     return scn
 
 
@@ -226,14 +221,9 @@ def test_type_resolution_errors():
         extrapolate(h_param(), scn)
 
     scn = make_scn(
-        definition,
-        dimset(R),
-        rows=[
-            (4.0, {"Region": "A"}, {"year": 2008, "type": "target"}),
-            (0.5, {"Region": "B"}, {"year": 2008, "type": "factor"}),
-        ],
+        definition, dimset(R), rows=[(4.0, {"Region": "A"}, {"year": 2008, "type": "trend"})]
     )
-    with pytest.raises(ValueError, match="mixed extrapolation types"):
+    with pytest.raises(ValueError, match="invalid extrapolation type"):
         extrapolate(h_param(), scn)
 
 
@@ -348,7 +338,166 @@ def test_split_infeasible_target_raises():
         extrapolate(split_param(), split_scn(target=0.8, balancing_item="Z"))
 
 
-# --- G. CriticallyDampedBlender -----------------------------------------------------
+# --- G. combined target and factor layers (cement ratio example) --------------------
+
+M = fd.Dimension(name="Material", letter="m", items=["concrete", "mortar"])
+CEMENT_RATIO_BASELINE = np.array([[0.15, 0.25], [0.10, 0.20]])  # (r, m), differs by region
+LAST_HISTORICAL_YEAR = H.items[-1]
+
+
+def cement_ratio_param() -> fd.Parameter:
+    """Historical cement ratio on (h, r, m), constant in time."""
+    values = np.tile(CEMENT_RATIO_BASELINE, (len(H.items), 1, 1))
+    return fd.Parameter(name="cement_ratio", dims=dimset(H, R, M), values=values)
+
+
+def cement_ratio_target() -> fd.Parameter:
+    """Static endpoint on (r, m): regional values half-way blended to their weighted global mean."""
+    regional = fd.Parameter(dims=dimset(R, M), values=CEMENT_RATIO_BASELINE)
+    weights = fd.Parameter(dims=dimset(R), values=np.array([1.0, 3.0]))
+    global_share = fd.Parameter(dims=dimset(R), values=np.array([0.5, 0.5]))
+    return blend_regional_with_global_mean(
+        regional, weights, global_share, name="cement_ratio_target"
+    )
+
+
+def cement_ratio_scn(target_year=None, factor=None, factor_year=None, blending_function="linear"):
+    """Cement ratio scenario with an optional target (referenced parameter) and factor layer."""
+    definition = ExtrapolationDefinition(
+        name="cement_ratio", dim_letters=("r", "m"), blending_function=blending_function
+    )
+    rows = []
+    if target_year is not None:
+        rows.append(("cement_ratio_target", {}, {"year": target_year, "type": "target"}))
+    if factor is not None:
+        rows.append((factor, {}, {"year": factor_year, "type": "factor"}))
+    return make_scn(definition, dimset(R, M), rows)
+
+
+def extrapolate_cement_ratio(scn) -> fd.Parameter:
+    return extrapolate(
+        cement_ratio_param(), scn, parameters={"cement_ratio_target": cement_ratio_target()}
+    )
+
+
+def blend_weight(end_year: int, blending_function: str) -> np.ndarray:
+    """Blend weight w(t) on T, 0 up to the last historical year and 1 from end_year on."""
+    years = np.array(T.items, dtype=float)
+    position = (years - LAST_HISTORICAL_YEAR) / (end_year - LAST_HISTORICAL_YEAR)
+    return blending_factor(position, blending_function)
+
+
+def target_blend(target_year: int, blending_function: str) -> np.ndarray:
+    """Closed-form target blend P(t) on (t, r, m): last historical value to the target."""
+    weight = blend_weight(target_year, blending_function)[:, None, None]
+    last_historical = CEMENT_RATIO_BASELINE[None, :, :]
+    target = cement_ratio_target().values[None, :, :]
+    return last_historical + (target - last_historical) * weight
+
+
+@pytest.mark.parametrize("blending_function", ["linear", "poly_mix"])
+def test_target_only_matches_closed_form(blending_function):
+    result = extrapolate_cement_ratio(cement_ratio_scn(2010, blending_function=blending_function))
+
+    assert result.dims.letters == ("t", "r", "m")
+    np.testing.assert_allclose(result[{"t": H}].values, cement_ratio_param().values)
+    np.testing.assert_allclose(result.values, target_blend(2010, blending_function))
+    np.testing.assert_allclose(result[{"t": 2010}].values, cement_ratio_target().values)
+
+
+def test_unit_factor_equals_target_only():
+    target_only = extrapolate_cement_ratio(cement_ratio_scn(2010))
+    with_unit_factor = extrapolate_cement_ratio(cement_ratio_scn(2010, 1.0, 2008))
+
+    np.testing.assert_allclose(with_unit_factor.values, target_only.values)
+
+
+@pytest.mark.parametrize("blending_function", ["linear", "poly_mix"])
+@pytest.mark.parametrize("target_year, factor_year", [(2010, 2010), (2010, 2008), (2008, 2010)])
+def test_factor_scales_target_blend(target_year, factor_year, blending_function):
+    factor = 0.95
+    scn = cement_ratio_scn(target_year, factor, factor_year, blending_function)
+    assert scn.referenced_parameters() == ["cement_ratio_target"]
+    result = extrapolate_cement_ratio(scn)
+
+    # value(t) = P(t) * (1 + (f - 1) * w(t)), with w following the factor's own year
+    target_values = target_blend(target_year, blending_function)
+    factor_weight = blend_weight(factor_year, blending_function)[:, None, None]
+    np.testing.assert_allclose(result.values, target_values * (1 + (factor - 1) * factor_weight))
+
+    np.testing.assert_allclose(result[{"t": H}].values, cement_ratio_param().values)
+    factor_year_index = T.items.index(factor_year)
+    np.testing.assert_allclose(
+        result[{"t": factor_year}].values, target_values[factor_year_index] * factor
+    )
+    np.testing.assert_allclose(
+        result[{"t": 2010}].values, factor * cement_ratio_target().values
+    )  # after both years
+
+
+def test_untyped_rows_with_both_types_raise():
+    definition = ExtrapolationDefinition(name="cement_ratio", dim_letters=("r", "m"))
+    scn = make_scn(
+        definition,
+        dimset(R, M),
+        rows=[
+            ("cement_ratio_target", {}, {"year": 2010, "type": "target"}),
+            (0.95, {}, {"year": 2008, "type": "factor"}),
+            (0.9, {"Region": "A"}, {}),
+        ],
+    )
+    with pytest.raises(ValueError, match="must declare its 'type'"):
+        extrapolate_cement_ratio(scn)
+
+
+def test_untyped_rows_follow_single_declared_type():
+    definition = ExtrapolationDefinition(name="p", dim_letters=("r",))
+    scn = make_scn(
+        definition,
+        dimset(R),
+        rows=[
+            (4.0, {}, {"year": 2008, "type": "target"}),
+            (6.0, {"Region": "A"}, {}),  # overwrites the value, keeps year and type
+        ],
+    )
+    result = extrapolate(h_param(), scn)
+    assert at(result, t=2008, r="A") == pytest.approx(6.0)
+    assert at(result, t=2008, r="B") == pytest.approx(4.0)
+
+
+def test_split_with_target_and_factor_sums_to_one():
+    definition = ExtrapolationDefinition(
+        name="split", dim_letters=("s",), split_dimension_letter="s"
+    )
+    scn = make_scn(
+        definition,
+        dimset(S),
+        rows=[
+            (0.6, {"Structure": "X"}, {"year": 2008, "type": "target"}),
+            (0.5, {"Structure": "Y"}, {"year": 2010, "type": "factor"}),
+        ],
+    )
+    result = extrapolate(split_param(), scn)
+
+    np.testing.assert_allclose(result.sum_over("s").values, 1.0)
+    np.testing.assert_allclose(result[{"t": H}].values, split_param().values)
+    assert at(result, t=2010, s="X") == pytest.approx(0.6)  # target kept
+    assert at(result, t=2010, s="Y") == pytest.approx(0.15)  # factor kept
+    assert at(result, t=2010, s="Z") == pytest.approx(0.25)  # only unspecified item absorbs
+
+
+def test_manager_create_new_with_both_layers_raises():
+    manager = ParameterExtrapolationManager(historical_time=H, extended_time=T)
+    definition = ExtrapolationDefinition(name="new", dim_letters=("r",), create_new=True)
+    rows = [
+        (4.0, {}, {"year": 2008, "type": "target"}),
+        (0.5, {}, {"year": 2008, "type": "factor"}),
+    ]
+    with pytest.raises(ValueError, match="both 'target' and 'factor'"):
+        manager.apply_prm_extrapolation({}, {"new": make_scn(definition, dimset(R), rows)})
+
+
+# --- H. CriticallyDampedBlender -----------------------------------------------------
 
 
 def test_critically_damped_blender():

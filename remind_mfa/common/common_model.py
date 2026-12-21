@@ -15,6 +15,7 @@ from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_export import CommonDataExporter
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.common_definition import RemindMFADefinition
+from remind_mfa.common.data_blending import blend_regional_with_global_mean
 from remind_mfa.common.trade import TradeSet
 from remind_mfa.common.parameter_extrapolation import ParameterExtrapolationManager
 from remind_mfa.common.stock_extrapolation import StockExtrapolation
@@ -243,6 +244,50 @@ class CommonModel[CfgT: CommonCfg]:
         with the current parameter set. Unlike `modify_parameters`, implementations must
         be idempotent: recompute outputs from inputs, never modify inputs in place."""
         pass
+
+    def add_global_mean_target(
+        self,
+        name: str,
+        weights: fd.FlodymArray,
+        global_share: fd.FlodymArray,
+        target_name: str | None = None,
+    ) -> fd.Parameter:
+        """Add a target of a parameter that blends its regional values with their weighted
+        global mean.
+
+        Values and weights are taken at the last historical year if they have a time dimension
+        ('h' or 't'). The target is stored in the model parameters, where scenarios can refer to
+        it by name.
+
+        Args:
+            name: Name of the parameter to derive the target from.
+            weights: Weights of the regions in the global mean, e.g. the quantity the parameter
+                is a ratio of.
+            global_share: Value between 0 and 1 per region describing the extent to which the
+                target reaches the global mean. One selects the global mean, zero keeps the
+                regional value.
+            target_name: Name of the target parameter. Defaults to `<name>_target`.
+
+        Returns:
+            The target parameter, with the dimensions of the parameter without time.
+        """
+        target_name = target_name or f"{name}_target"
+        target = blend_regional_with_global_mean(
+            regional_values=self.at_last_historical_year(self.parameters[name]),
+            mean_weights=self.at_last_historical_year(weights),
+            global_share=global_share,
+            name=target_name,
+        )
+        self.parameters[target_name] = target
+        return target
+
+    def at_last_historical_year(self, array: fd.FlodymArray) -> fd.FlodymArray:
+        """Slice an array at the last historical year if it has a time dimension ('h' or 't')."""
+        last_historical_year = self.dims["h"].items[-1]
+        for time_letter in ("h", "t"):
+            if time_letter in array.dims.letters:
+                return array[{time_letter: last_historical_year}]
+        return array
 
     def extrapolate_parameters(self):
         """Extend parameters into the future, applying scenario targets and factors."""
