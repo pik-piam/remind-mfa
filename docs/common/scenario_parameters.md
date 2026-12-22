@@ -15,6 +15,9 @@
 - **`stock_factor`**\
   *Type: extrapolation (linear); Dimensions: r*\
   Scaling factor on the extrapolated in-use stock per capita.
+- **`inflow_factor`**\
+  *Type: extrapolation (converge_quadratic); Dimensions: r*\
+  Scaling factor on the future in-use stock inflow (demand for new products), per region. The in-use stock follows from the scaled inflow.
 - **`trade_factor`**\
   *Type: extrapolation (poly_mix); Dimensions: r*\
   Scaling factor on future imports and exports.
