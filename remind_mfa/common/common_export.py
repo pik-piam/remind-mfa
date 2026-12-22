@@ -12,7 +12,6 @@ import numpy as np
 from pydantic import PrivateAttr
 import pandas as pd
 
-from remind_mfa.common.assumptions_doc import assumptions_str
 from remind_mfa.common.common_config import ExportCfg
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_mfa_system import CommonMFASystem
@@ -115,7 +114,7 @@ class CommonDataExporter(RemindMFABaseModel):
         if self.cfg.assumptions.do_export:
             file_out = self.export_path("assumptions", "assumptions.txt")
             with open(file_out, "w") as f:
-                f.write(assumptions_str())
+                f.write(str(self._model.assumptions))
         DocumentationExporter(cfg=self.cfg.docs, display_names=self.display_names).export(
             self._model
         )

@@ -7,6 +7,9 @@ import pytest
 from remind_mfa.steel.steel_mfa_system_future import SteelMFASystem
 from remind_mfa.steel.steel_mfa_system_historical import SteelMFASystemHistorical
 
+# the code under test documents assumptions, which needs a collecting assumption log
+pytestmark = pytest.mark.usefixtures("assumption_log")
+
 H = fd.Dimension(name="Historical Time", letter="h", items=[2021, 2022])
 T = fd.Dimension(name="Time", letter="t", items=[2021, 2022, 2023])
 R = fd.Dimension(name="Region", letter="r", items=["A", "B", "C"])
