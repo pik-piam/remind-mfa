@@ -176,9 +176,7 @@ def _(
     mfa_exports,
     split_plastics_trade,
 ):
-    before = split_plastics_trade(
-        atlas_imports, atlas_exports, mfa_imports, mfa_exports
-    )
+    before = split_plastics_trade(atlas_imports, atlas_exports, mfa_imports, mfa_exports)
     after = balance_polymer_trade(*before)
 
     trade = pd.concat(

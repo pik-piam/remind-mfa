@@ -552,9 +552,7 @@ def split_plastics_trade(
     years = sorted(set(imports["year"]) | set(exports["year"]))
     regions = sorted(set(imports["region"]) | set(exports["region"]))
     polymers = sorted(
-        set().union(
-            *(trade.loc[trade["quantity"] > 0, "material"] for trade in mfa_trade.values())
-        )
+        set().union(*(trade.loc[trade["quantity"] > 0, "material"] for trade in mfa_trade.values()))
     )
 
     seeds = []

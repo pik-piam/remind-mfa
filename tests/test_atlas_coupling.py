@@ -202,7 +202,9 @@ def test_adjust_plastics_trade_balances_polymers_and_keeps_region_totals():
     imports, exports = _adjust_plastics_trade(
         pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [1.0, 3.0]}),
         pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [2.5, 1.5]}),
-        mfa_imports=_constant_trade([2025], {"A": {"HDPE": 1, "LDPE": 1}, "B": {"HDPE": 1, "LDPE": 1}}),
+        mfa_imports=_constant_trade(
+            [2025], {"A": {"HDPE": 1, "LDPE": 1}, "B": {"HDPE": 1, "LDPE": 1}}
+        ),
         mfa_exports=_constant_trade(
             [2025], {"A": {"HDPE": 3, "LDPE": 1}, "B": {"HDPE": 3, "LDPE": 1}}
         ),
