@@ -62,12 +62,12 @@ class CommonModel[CfgT: CommonCfg]:
     def run(self):
         """Run the model and do some bookkeeping (like recording the documented assumptions).
 
-        Models customize the run by overriding `compute`.
+        Models customize the run by overriding `_run`.
         """
         with self.assumptions.collecting():
-            self.compute()
+            self._run()
 
-    def compute(self, future: bool = True):
+    def _run(self, future: bool = True):
         """Run the historical MFA and, optionally, the future MFA.
 
         Args:
