@@ -11,7 +11,7 @@ REMIND-MFA includes MFA models for the basic materials plastics, steel, and ceme
 
 A simplified common layout illustrating the general structure of the flows, processes, and stocks in the different material MFAs is given in panel a) of [](#fig-layout-steps). The more complex layouts tailored to each material's specifics are given on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models. The central pillar of the MFA is the in-use stock. The pre-use branch of each MFA includes at least raw material production and the manufacture of end-use products. Both raw materials and end-use products may be traded. After use, materials can move to an obsolete or waste stock, or be recovered for recycling. Scrap material is also traded.
 
-Figure: a) Simplified common layout of REMIND-MFA. White boxes are processes, red boxes are stocks, arrows are flows. b) Model steps of REMIND-MFA. "Historical" and "Prospective" are two distinct MFA models, where the historical MFA is a reduced production-driven system and the prospective MFA is the full stock-driven MFA. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-layout-steps}
+Figure: a) Simplified common layout of REMIND-MFA. White boxes are processes, red boxes are stocks, arrows are flows. b) Model steps of REMIND-MFA. "Historical" and "Prospective" are two distinct MFA models, where the historical MFA is a reduced production-driven system and the prospective MFA is the full stock-driven MFA. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. { #fig-layout-steps }
 
 ![Common layout and model steps of REMIND-MFA](img/fig1_layout_steps.png)
 
@@ -19,7 +19,7 @@ Figure: a) Simplified common layout of REMIND-MFA. White boxes are processes, re
 
 The layouts of the three material models are shown in [](#fig-model-layouts). They are more complex than the common layout and tailored to each material's specifics. Dimensions are given in brackets at the flows, and details are described on the pages of the [plastics](plastics.md), [steel](steel.md), and [cement](cement.md) models.
 
-Figure: Layouts and system definition for the three material MFA models. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-model-layouts}
+Figure: Layouts and system definition for the three material MFA models. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. { #fig-model-layouts }
 
 ![Layouts and system definition for the three material MFA models](img/drawio/all.drawio){ page="Page-1" }
 
@@ -50,7 +50,7 @@ Moreover, to be used flexibly in different coupled modelling frameworks, REMIND-
 
 To meet these two requirements, a three-step stock extrapolation algorithm is used, consisting of (1) common regression, (2) regional adaptation, and (3) transition smoothing. The steps are illustrated in [](#fig-stock-extrapolation) and described below.
 
-Figure: The three steps of the stock extrapolation algorithm, illustrated for steel in Japan as an example. Panel a) is over GDP per capita (log scale), panel b) is over time. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. {#fig-stock-extrapolation}
+Figure: The three steps of the stock extrapolation algorithm, illustrated for steel in Japan as an example. Panel a) is over GDP per capita (log scale), panel b) is over time. Source: [Dürrwächter et al. (2026)](https://doi.org/10.21203/rs.3.rs-11566180/v1), CC BY 4.0. { #fig-stock-extrapolation }
 
 ![Steps of the stock extrapolation](img/fig2_stock_extrapolation.png)
 
