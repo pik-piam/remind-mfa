@@ -1,10 +1,21 @@
 """Tests for the reconciliation algorithm of `CementParameterReconciliation` on a toy model."""
 
+import math
+from statistics import NormalDist
+from typing import Callable
+
 import flodym as fd
 import numpy as np
 import pytest
 
-from remind_mfa.cement.cement_parameter_reconciliation import CementParameterReconciliation
+from remind_mfa.cement.cement_parameter_reconciliation import (
+    CementParameterReconciliation,
+    log_std_from_factor,
+    log_std_from_ratio_factor,
+    log_std_from_relative_std,
+    log_std_from_share_bounds,
+    log_std_from_bounds,
+)
 
 REGION_DIM = fd.Dimension(name="Region", letter="r", items=["R1", "R2"])
 SPLIT_DIM = fd.Dimension(name="Split", letter="s", items=["A", "B", "C"])
@@ -22,16 +33,16 @@ class ToyReconciliation(CementParameterReconciliation):
     def __init__(
         self,
         prms: dict[str, fd.Parameter],
-        rel_stds: dict[str, float | fd.FlodymArray],
+        estimates: dict[str, fd.FlodymArray],
         output_dims_are_independent: bool,
         linear: bool = False,
     ):
         self.linear = linear
-        self.toy_rel_stds = rel_stds
+        self.toy_estimates = estimates
         self.init_parameters(prms, output_dims_are_independent)
 
-    def _build_relative_uncertainties(self) -> dict[str, float | fd.FlodymArray]:
-        return self.toy_rel_stds
+    def uncertainty_estimates(self) -> dict[str, fd.FlodymArray]:
+        return self.toy_estimates
 
     def calc_top_down_stock(self, prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
         td = prm["a"] * prm["fixed"]
@@ -56,12 +67,12 @@ def make_prms(split_scale: float = 1.0) -> dict[str, fd.Parameter]:
 
 
 REL_STD_A, REL_STD_C, REL_STD_SPLIT = 0.2, 0.1, 0.5
-REL_STDS: dict[str, float | fd.FlodymArray] = {
-    "a": REL_STD_A,
-    "c": REL_STD_C,
-    "fixed": 0.0,
-    "split": REL_STD_SPLIT,
-}
+REL_STDS: dict[str, fd.FlodymArray] = dict(
+    a=log_std_from_relative_std(REL_STD_A),
+    c=log_std_from_relative_std(REL_STD_C),
+    fixed=log_std_from_relative_std(0.0),
+    split=log_std_from_relative_std(REL_STD_SPLIT),
+)
 SOLVER_SETTINGS = {"max_iter": 50, "tol_r": 1e-8, "tol_step": 1e-8}
 # log-space variances of lognormal parameters
 VAR_A, VAR_C, VAR_SPLIT = (np.log1p(v**2) for v in (REL_STD_A, REL_STD_C, REL_STD_SPLIT))
@@ -160,8 +171,133 @@ def test_split_scaling_does_not_change_result():
 
 
 def test_no_uncertain_parameter_raises():
-    rel_stds: dict[str, float | fd.FlodymArray] = {"a": 0.0, "c": 0.0, "fixed": 0.0, "split": 0.0}
-    rec = ToyReconciliation(make_prms(), rel_stds, output_dims_are_independent=True)
+    estimates = {
+        prm_name: log_std_from_relative_std(0.0) for prm_name in ("a", "c", "fixed", "split")
+    }
+    rec = ToyReconciliation(make_prms(), estimates, output_dims_are_independent=True)
 
     with pytest.raises(ValueError, match="singular"):
         rec.correct_parameters(**SOLVER_SETTINGS)
+
+
+def as_float(sigma: fd.FlodymArray) -> float:
+    return float(sigma.values)
+
+
+def test_relative_std_matches_lognormal_variance():
+    assert as_float(log_std_from_relative_std(0.3)) ** 2 == pytest.approx(np.log1p(0.3**2))
+
+
+@pytest.mark.parametrize("confidence, z", [(0.9, 1.6448536), (0.95, 1.9599640)])
+def test_factor_contains_confidence_mass(confidence: float, z: float):
+    """The range [θ/k, θ·k] holds the stated probability mass of the lognormal prior."""
+    factor = 1.5
+    sigma = as_float(log_std_from_factor(factor, confidence=confidence))
+
+    assert sigma * z == pytest.approx(math.log(factor))
+    prior = NormalDist(0.0, sigma)
+    mass = prior.cdf(math.log(factor)) - prior.cdf(-math.log(factor))
+    assert mass == pytest.approx(confidence)
+
+
+def test_bounds_equal_factor():
+    sigma = as_float(log_std_from_bounds(0.10, 0.15))
+
+    assert sigma == pytest.approx(as_float(log_std_from_factor(1.5**0.5)))
+
+
+def test_ratio_factor_applies_to_log_ratio_of_two_items():
+    """With σ per item, the log-ratio of two items has standard deviation σ √2, so the ratio
+    lies within [r/k, r·k] with the stated confidence."""
+    factor = 2.0
+    sigma_ratio = as_float(log_std_from_ratio_factor(factor)) * math.sqrt(2.0)
+    prior = NormalDist(0.0, sigma_ratio)
+    mass = prior.cdf(math.log(factor)) - prior.cdf(-math.log(factor))
+    assert mass == pytest.approx(0.9)
+
+
+def test_share_bounds_are_symmetric_and_equal_ratio_factor():
+    sigma = as_float(log_std_from_share_bounds(0.6, 0.8))
+
+    assert sigma == pytest.approx(as_float(log_std_from_share_bounds(0.2, 0.4)))
+    assert sigma == pytest.approx(as_float(log_std_from_ratio_factor(math.sqrt(4.0 / 1.5))))
+
+
+REGION_DIMS = fd.DimensionSet(dim_list=[REGION_DIM])
+
+
+def region_array(values: list[float]) -> fd.FlodymArray:
+    return fd.FlodymArray(dims=REGION_DIMS, values=np.array(values))
+
+
+def test_bounds_accept_flodym_arrays():
+    sigma = log_std_from_bounds(region_array([1.0, 2.0]), region_array([1.5, 6.0]))
+
+    assert sigma.dims.letters == ("r",)
+    np.testing.assert_allclose(sigma.values, np.log([1.5, 3.0]) / (2 * NormalDist().inv_cdf(0.95)))
+
+
+def test_share_bounds_accept_flodym_arrays():
+    sigma = log_std_from_share_bounds(region_array([0.6, 0.6]), region_array([0.8, 0.9]))
+
+    assert sigma.dims.letters == ("r",)
+    np.testing.assert_allclose(
+        sigma.values,
+        [
+            as_float(log_std_from_share_bounds(0.6, 0.8)),
+            as_float(log_std_from_share_bounds(0.6, 0.9)),
+        ],
+    )
+
+
+@pytest.mark.parametrize("bounds_function", [log_std_from_bounds, log_std_from_share_bounds])
+def test_bounds_with_different_dims_raise(bounds_function: Callable[..., fd.FlodymArray]):
+    with pytest.raises(ValueError, match="same dimensions"):
+        bounds_function(0.5, region_array([0.8, 0.9]))
+
+
+@pytest.mark.parametrize(
+    "make_estimate",
+    [
+        lambda: log_std_from_relative_std(-0.1),
+        lambda: log_std_from_factor(0.9),
+        lambda: log_std_from_factor(1.5, confidence=1.0),
+        lambda: log_std_from_factor(1.5, confidence=0.0),
+        lambda: log_std_from_bounds(0.0, 1.0),
+        lambda: log_std_from_bounds(2.0, 1.0),
+        lambda: log_std_from_ratio_factor(0.5),
+        lambda: log_std_from_share_bounds(0.0, 0.5),
+        lambda: log_std_from_share_bounds(0.5, 1.0),
+        lambda: log_std_from_share_bounds(0.8, 0.6),
+    ],
+)
+def test_invalid_estimates_raise(make_estimate):
+    with pytest.raises(ValueError):
+        make_estimate()
+
+
+def test_equivalent_estimates_give_same_result():
+    """Estimates that convert to the same σ as the relative standard deviations reproduce the
+    reconciliation result."""
+    sigma_a, sigma_c, sigma_split = (math.sqrt(var) for var in (VAR_A, VAR_C, VAR_SPLIT))
+    z = NormalDist().inv_cdf(0.5 + 0.9 / 2)
+    estimates: dict[str, fd.FlodymArray] = {
+        "a": log_std_from_bounds(1.0, math.exp(2.0 * z * sigma_a)),
+        "c": log_std_from_factor(math.exp(z * sigma_c)),
+        "fixed": log_std_from_relative_std(0.0),
+        "split": log_std_from_ratio_factor(math.exp(z * math.sqrt(2.0) * sigma_split)),
+    }
+    rec = ToyReconciliation(make_prms(), REL_STDS, output_dims_are_independent=True)
+    rec_estimates = ToyReconciliation(make_prms(), estimates, output_dims_are_independent=True)
+
+    out = rec.correct_parameters(**SOLVER_SETTINGS)
+    out_estimates = rec_estimates.correct_parameters(**SOLVER_SETTINGS)
+
+    for prm_name in out:
+        np.testing.assert_allclose(out_estimates[prm_name].values, out[prm_name].values)
+
+
+def test_missing_estimate_raises():
+    estimates = {prm_name: estimate for prm_name, estimate in REL_STDS.items() if prm_name != "c"}
+    with pytest.raises(ValueError, match=r"missing for \['c'\]"):
+        ToyReconciliation(make_prms(), estimates, output_dims_are_independent=True)
