@@ -20,6 +20,8 @@ plugins:
   - search
   - drawio
   - caption:
+      # Keep the space after "{" in figure captions, e.g. { #fig-layout-steps }.
+      # mkdocs-caption 1.3.0 needs it to separate the identifier and id attributes.
       figure:
         caption_prefix: "<strong>{Identifier} {index}:</strong>"
   - include-markdown
