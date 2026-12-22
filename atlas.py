@@ -117,11 +117,16 @@ def copy_trade(
     input_data_path: Annotated[
         Path | None, typer.Option(help="MFA input-data root override.")
     ] = None,
+    run_label: RunLabelOption = None,
 ) -> None:
     """Aggregate ATLAS bilateral trade into MFA CS4R parameters."""
 
     _warn_if_scenario_pkbudg_ignored(model, scenario_pkbudg)
     paths = get_coupling_paths(model, ["default", "hpc", "atlas_run2"])
+    # plastics trade is split into polymers with the trade of the first MFA run
+    stage_one_paths = get_coupling_paths(
+        model, ["default", "hpc", "atlas_run1"], run_label=run_label
+    )
     if not source:
         source = default_atlas_trade_source(model, variant)
     imports_path, exports_path = copy_trade_to_mfa(
@@ -130,6 +135,7 @@ def copy_trade(
         scenario_pkbudg,
         input_data_path=input_data_path or paths.input_data_path,
         region_dimension_path=paths.region_dimension_path,
+        atlas_export_path=stage_one_paths.atlas_export_path,
     )
     typer.echo(f"Wrote ATLAS trade inputs: {imports_path}, {exports_path}")
 
@@ -292,7 +298,13 @@ def couple(
         co2price=co2price,
         scenario_pkbudg=scenario_pkbudg,
     )
-    copy_trade(model, variant=variant, co2price=co2price, scenario_pkbudg=scenario_pkbudg)
+    copy_trade(
+        model,
+        variant=variant,
+        co2price=co2price,
+        scenario_pkbudg=scenario_pkbudg,
+        run_label=run_label,
+    )
     run_mfa(model, stage="two", run_label=run_label)
 
 

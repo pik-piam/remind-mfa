@@ -173,7 +173,7 @@ class StockDrivenCementMFASystem(CommonMFASystem):
         )
 
         # clinker trade
-        self.cap_historical_net_imports_to_demand(
+        self.cap_net_imports_to_demand(
             trade=historical_trade["clinker"],
             demand=flw["clinker_market => cement_production"],
         )

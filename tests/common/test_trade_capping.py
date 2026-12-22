@@ -142,11 +142,11 @@ def test_cap_net_keeps_capped_regions_fixed():
     np.testing.assert_allclose(trade.imports.values.sum(), trade.exports.values.sum())
 
 
-def test_cap_historical_net_imports_to_demand_rebalances():
+def test_cap_net_imports_to_demand_rebalances():
     trade = make_trade(imports=[10.0, 0.0, 0.0], exports=[0.0, 8.0, 2.0])
     demand = make_limit([4.0, 20.0, 20.0], [20.0, 20.0, 20.0])
 
-    make_system().cap_historical_net_imports_to_demand(trade, demand=demand)
+    make_system().cap_net_imports_to_demand(trade, demand=demand)
 
     np.testing.assert_allclose(trade.imports[2030].values, [4.0, 0.0, 0.0])
     np.testing.assert_allclose(trade.exports[2030].values, [0.0, 3.2, 0.8])
@@ -154,7 +154,7 @@ def test_cap_historical_net_imports_to_demand_rebalances():
     np.testing.assert_allclose(trade.exports[2040].values, [0.0, 8.0, 2.0])
 
 
-def test_cap_historical_net_imports_to_demand_reassigns_within_category():
+def test_cap_net_imports_to_demand_reassigns_within_category():
     polymers = fd.Dimension(name="Polymer", letter="p", items=["x", "y"])
     dims = fd.DimensionSet(dim_list=[T, R, polymers])
 
@@ -169,7 +169,7 @@ def test_cap_historical_net_imports_to_demand_reassigns_within_category():
     # A's net imports of x exceed its demand by 2, which fits into the headroom of y
     demand = per_region_and_polymer([[2.0, 3.0], [20.0, 20.0], [20.0, 20.0]])
 
-    make_system().cap_historical_net_imports_to_demand(trade, demand=demand, category_dim="p")
+    make_system().cap_net_imports_to_demand(trade, demand=demand, category_dim="p")
 
     np.testing.assert_allclose(trade.imports[{"r": "A"}].values, [[2.0, 3.0], [2.0, 3.0]])
     # the net exporters of x move 2 of their exports from x to y, proportionally to their net
@@ -179,3 +179,12 @@ def test_cap_historical_net_imports_to_demand_reassigns_within_category():
     np.testing.assert_allclose(
         trade.imports.sum_over("r").values, trade.exports.sum_over("r").values
     )
+
+
+def test_cap_net_imports_to_demand_warns_about_future_trade(caplog):
+    trade = make_trade(imports=[10.0, 0.0, 0.0], exports=[0.0, 8.0, 2.0])
+    demand = make_limit([4.0, 20.0, 20.0], [20.0, 20.0, 20.0])
+
+    make_system().cap_net_imports_to_demand(trade, demand=demand)
+
+    assert "'test' trade: future net imports exceed domestic demand" in caplog.text

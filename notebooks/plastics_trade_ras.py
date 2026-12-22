@@ -18,14 +18,15 @@ def _(mo):
 
     The coupling (`atlas.py copy-trade`) fills the matrices in two steps:
 
-    1. **Before RAS**: each region total is split with the polymer shares of that region in the
-       latest historic year. The region totals match ATLAS, but importing and exporting regions
-       trade different polymer mixes, so global imports and exports of a polymer differ.
+    1. **Before RAS**: each region total is split with the polymer shares of that region and year
+       in the trade of the first MFA run, which extrapolates the historic trade of each polymer with
+       its demand. The region totals match ATLAS, but they differ from the totals of the first MFA
+       run, so global imports and exports of a polymer differ.
     2. **After RAS**: imports and exports are adjusted together by a RAS (iterative proportional
        fitting). Each iteration sets the global imports and exports of each polymer to their
        geometric mean and then rescales every region back to its ATLAS total. The result keeps the
        ATLAS region totals, clears the trade of each polymer, and stays as close as possible to
-       the historic shares.
+       the split before RAS.
 
     Without the RAS, the MFA would rescale each polymer globally, which clears trade but moves the
     region totals away from ATLAS.
@@ -56,8 +57,11 @@ def _():
         AtlasVariant,
         aggregate_bilateral_trade,
         balance_polymer_trade,
+        PLASTICS_IMPORTS_EXPORT,
+        PLASTICS_EXPORTS_EXPORT,
         default_atlas_trade_source,
         load_atlas_trade_projection,
+        load_plastics_export,
         split_plastics_trade,
     )
     from remind_mfa.common.helpers import ModelNames
@@ -66,12 +70,15 @@ def _():
         AtlasScenarioPkBudg,
         AtlasVariant,
         ModelNames,
+        PLASTICS_IMPORTS_EXPORT,
+        PLASTICS_EXPORTS_EXPORT,
         PROJECT_ROOT,
         Path,
         aggregate_bilateral_trade,
         balance_polymer_trade,
         default_atlas_trade_source,
         load_atlas_trade_projection,
+        load_plastics_export,
         mo,
         np,
         pd,
@@ -90,6 +97,42 @@ def _(AtlasVariant, ModelNames, default_atlas_trade_source, mo):
     )
     source_input
     return (source_input,)
+
+
+@app.cell
+def _(PROJECT_ROOT, mo):
+    # ATLAS export folder of the first MFA run, with the trade that the ATLAS trade is split with
+    default_exports = sorted(PROJECT_ROOT.glob("data_out/*/atlas_series/atlas_plastics_*/atlas"))
+    default_export = mo.cli_args().get("atlas_export") or (
+        default_exports[0] if default_exports else ""
+    )
+    export_input = mo.ui.text(
+        value=str(default_export), label="ATLAS export folder of the first MFA run", full_width=True
+    )
+    export_input
+    return (export_input,)
+
+
+@app.cell
+def _(
+    PLASTICS_IMPORTS_EXPORT,
+    PLASTICS_EXPORTS_EXPORT,
+    Path,
+    export_input,
+    load_plastics_export,
+    mo,
+):
+    atlas_export = Path(export_input.value)
+    mo.stop(
+        not (atlas_export / PLASTICS_IMPORTS_EXPORT).is_file(),
+        mo.md(
+            f"MFA trade export not found in `{atlas_export}`. Run "
+            "`uv run atlas.py run-mfa --model plastics --stage one` first or enter another folder."
+        ).callout(kind="warn"),
+    )
+    mfa_imports = load_plastics_export(atlas_export / PLASTICS_IMPORTS_EXPORT)
+    mfa_exports = load_plastics_export(atlas_export / PLASTICS_EXPORTS_EXPORT)
+    return mfa_imports, mfa_exports
 
 
 @app.cell
@@ -124,8 +167,18 @@ def _(
 
 
 @app.cell
-def _(atlas_exports, atlas_imports, balance_polymer_trade, pd, split_plastics_trade):
-    before = split_plastics_trade(atlas_imports, atlas_exports)
+def _(
+    atlas_exports,
+    atlas_imports,
+    balance_polymer_trade,
+    pd,
+    mfa_imports,
+    mfa_exports,
+    split_plastics_trade,
+):
+    before = split_plastics_trade(
+        atlas_imports, atlas_exports, mfa_imports, mfa_exports
+    )
     after = balance_polymer_trade(*before)
 
     trade = pd.concat(
@@ -252,8 +305,8 @@ def _(mo):
     mo.md(r"""
     ## Polymer shares per region
 
-    Before the RAS, each region keeps its latest historic shares in every future year (dashed). The
-    RAS shifts them (solid) as far as needed to clear the trade of each polymer.
+    Before the RAS, the shares are those of the first MFA run (dashed). The RAS shifts them (solid) as far as needed to clear the
+    trade of each polymer.
     """)
     return
 
