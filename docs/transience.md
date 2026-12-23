@@ -144,7 +144,7 @@ OPEN-GEM reports sectoral trade in monetary terms (b$ 2017). Since the sectors d
 | steel    | `scrap`                 | imports, exports / collected scrap | `IMPORTS`, `EXPORTS` / `PROD` of IND19 |
 | plastics | `manufactured_products` | imports, exports / demand | `IMPORTS`, `EXPORTS` / `DEMAND`, per end use |
 
-The trade in the base year comes from the usual trade extrapolation, and the other regions absorb the change of the EU trade, so global trade stays balanced. The OPEN-GEM sectors are assigned to the REMIND-MFA goods by `sector_mapping_OPEN_GEM.xlsx`. 
+The trade in the base year comes from the usual trade extrapolation, and the other regions absorb the change of the EU trade, so global trade stays balanced. The OPEN-GEM sectors are assigned to the REMIND-MFA goods by `sector_mapping_OPEN_GEM.xlsx`.
 
 To run with the alignment:
 
@@ -157,7 +157,7 @@ To run with the alignment:
     `SCENARIOS` in the script assigns each TRANSIENCE scenario its OPEN-GEM scenario, i.e. the sheet
     `SECTOR_<OPEN-GEM scenario>` of the report. Add new scenarios there. A different report file
     can be passed with `--report`.
-    
+
 2. Set `open_gem_alignment = true` in the `[<model>.transience]` section of the config. The run folder name gets the suffix `_OPEN-GEM`.
 
 #### Steel supply cost curves from FORECAST-Sites
