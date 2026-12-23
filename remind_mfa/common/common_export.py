@@ -1,7 +1,8 @@
+import json
 import logging
 import os
 import pickle
-import shutil
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional, List, Literal, ClassVar
@@ -11,15 +12,15 @@ import numpy as np
 from pydantic import PrivateAttr
 import pandas as pd
 
-from remind_mfa.common.assumptions_doc import assumptions_str
 from remind_mfa.common.common_config import ExportCfg
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_mfa_system import CommonMFASystem
 from remind_mfa.common.docs_export import DocumentationExporter
+from remind_mfa.common.code_version import UNKNOWN, CodeVersion
 from remind_mfa.common.helpers import (
+    ExportPrefixTemplate,
     RemindMFABaseModel,
     batch_export_path,
-    export_dir_prefix,
 )
 
 if TYPE_CHECKING:
@@ -69,7 +70,14 @@ class CommonDataExporter(RemindMFABaseModel):
     display_names: CommonDisplayNames
 
     # Datasets producing a single file: placed directly in the run folder, no subfolder.
-    FLAT_DATASETS: ClassVar[set[str]] = {"pickle", "iamc_reporting", "iamc_raw", "assumptions"}
+    FLAT_DATASETS: ClassVar[set[str]] = {
+        "pickle",
+        "iamc_reporting",
+        "iamc_raw",
+        "assumptions",
+        # Several files, but the mrindustry batch folder already identifies them
+        "mrindustry",
+    }
 
     _IAMC_RAW_PARAMETERS: ClassVar[dict[str, str]] = {
         "lifetime_mean": "yr",
@@ -77,6 +85,9 @@ class CommonDataExporter(RemindMFABaseModel):
         "population": "cap",
         "gdppc": "$/cap/yr",
     }
+
+    METADATA_FILENAME: ClassVar[str] = "metadata.json"
+    PATCH_FILENAME: ClassVar[str] = "uncommitted_changes.patch"
 
     _model: Optional["CommonModel"] = PrivateAttr(default=None)
     _run_path: Optional[str] = PrivateAttr(default=None)
@@ -92,6 +103,7 @@ class CommonDataExporter(RemindMFABaseModel):
 
     def export_common(self):
         mfa = self._model.future_mfa
+        self.write_metadata()
         if self.cfg.pickle.do_export:
             pickle.dump(self._model, open(self.export_path("pickle", "model.pickle"), "wb"))
         if self.cfg.csv.do_export:
@@ -105,7 +117,7 @@ class CommonDataExporter(RemindMFABaseModel):
         if self.cfg.assumptions.do_export:
             file_out = self.export_path("assumptions", "assumptions.txt")
             with open(file_out, "w") as f:
-                f.write(assumptions_str())
+                f.write(str(self._model.assumptions))
         DocumentationExporter(cfg=self.cfg.docs, display_names=self.display_names).export(
             self._model
         )
@@ -471,13 +483,38 @@ class CommonDataExporter(RemindMFABaseModel):
         """Return the variables to export as REMIND input. Override in subclasses."""
         raise NotImplementedError("Subclasses must implement get_mrindustry_variables method")
 
-    def write_mrindustry(self):
-        """Write material flows needed as inputs to REMIND."""
-        export_dir = Path(self.export_path("mrindustry"))
-        if export_dir.exists() and export_dir.is_dir():
-            shutil.rmtree(export_dir)
-        export_dir.mkdir(parents=True, exist_ok=True)
+    def write_metadata(self):
+        """Write the code version and input data revision of the export.
 
+        If tracked files have uncommitted changes, they are written next to it as a patch to the
+        commit.
+        A bundled export writes both into the folder that holds its run folders, other exports
+        write them into the run folder.
+        """
+        code_version = CodeVersion.detect()
+        metadata = {
+            "remind_mfa_version": code_version.remind_mfa_version,
+            "git_sha": code_version.git_sha or UNKNOWN,
+            "git_dirty": code_version.git_dirty,
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "input_data_revision": self._model.cfg.input.input_data_revision,
+        }
+        run_path = Path(self.run_path())
+        folder = run_path.parent if self.cfg.bundle_export else run_path
+        with open(folder / self.METADATA_FILENAME, "w", encoding="utf-8") as file:
+            json.dump(metadata, file, indent=2)
+            file.write("\n")
+        patch_path = folder / self.PATCH_FILENAME
+        if code_version.git_patch:
+            patch_path.write_text(
+                code_version.git_patch, encoding="utf-8", errors="surrogateescape", newline=""
+            )
+        else:
+            # left by an earlier export of the same commit
+            patch_path.unlink(missing_ok=True)
+
+    def write_mrindustry(self):
+        """Write the results needed as inputs to REMIND."""
         for variable in self.get_mrindustry_variables():
             if variable.historical:
                 array = self._historical_as_time(
@@ -486,6 +523,7 @@ class CommonDataExporter(RemindMFABaseModel):
                 )
             else:
                 array = variable.calculation_function(self._model.future_mfa)
+            array = self._zero_round_off(array)
             self._check_mrindustry_values(variable.name, array)
             df = array.to_df().rename(columns={"value": variable.name})
             df.to_csv(self.export_path("mrindustry", f"{variable.name}.csv"))
@@ -502,6 +540,27 @@ class CommonDataExporter(RemindMFABaseModel):
         return fd.FlodymArray(
             dims=array.dims.replace("h", historical_time), values=array.values, name=array.name
         )
+
+    @staticmethod
+    def _zero_round_off(array: fd.FlodymArray, rel_tol: float = 1e-12) -> fd.FlodymArray:
+        """Set negative values that are only floating point round-off to zero.
+
+        Flows that are zero can come out of the computation as tiny negative numbers. Values above
+        ``-rel_tol`` times the largest absolute value of the array count as round-off. Larger
+        negative values are kept.
+
+        Args:
+            array (fd.FlodymArray): Values.
+            rel_tol (float): Tolerance relative to the largest absolute value.
+
+        Returns:
+            fd.FlodymArray: A copy of the array without negative round-off.
+        """
+        values = array.values
+        atol = rel_tol * np.abs(values).max(initial=0.0)
+        cleaned = array.copy()
+        cleaned.values[(values < 0) & (values > -atol)] = 0.0
+        return cleaned
 
     @staticmethod
     def _check_mrindustry_values(name: str, array: fd.FlodymArray, n_items_shown: int = 5):
@@ -539,13 +598,14 @@ class CommonDataExporter(RemindMFABaseModel):
             if self.cfg.bundle_export:
                 self.cfg.path = batch_export_path(self.cfg.path, self.cfg.prefix)
             name = (
-                f"{export_dir_prefix(self._model.cfg.export.prefix)}_{self._model.name}_"
+                f"{ExportPrefixTemplate(self._model.cfg.export.prefix).fill()}_{self._model.name}_"
                 f"{self._model.cfg.model_switches.scenario}_{self._model.cfg.input.region_mapping}"
             )
             if self.cfg.run_suffix:
                 name = f"{name}_{self.cfg.run_suffix}"
-            self._run_path = os.path.join(self.cfg.path, name)
-            Path(self._run_path).mkdir(parents=True, exist_ok=True)
+            run_path = Path(self.cfg.path) / name
+            run_path.mkdir(parents=True, exist_ok=True)
+            self._run_path = str(run_path)
         return self._run_path
 
     def export_path(self, dataset: str, filename: str | None = None) -> str:

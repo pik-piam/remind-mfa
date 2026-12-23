@@ -1,21 +1,24 @@
-import sys
-from pydantic import field_validator
-from typing import ClassVar, Any, Optional
 import os
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Any, ClassVar, Optional
+
 import pandas as pd
+from pydantic import field_validator
 
 from remind_mfa.common.helpers import RemindMFABaseModel
-
-_assumptions = []
 
 
 def add_assumption_doc(
     type: str, name: str, description: str, value: str | None = None, source: str | None = None
 ):
-    """
-    Add an assumption to the list of assumptions. The assumption is stored in a global list
-    and can be printed later using the print_assumptions() function.
+    """Add an assumption to the list of assumptions.
+
+    The assumption is stored for each model separately.
+
     Args:
         type (str): The type of the assumption. Must be one of the allowed types:
             "ad-hoc fix", "model assumption", "integer number", "expert guess", "literature value", "model switch".
@@ -35,7 +38,13 @@ def add_assumption_doc(
         line_number=caller.f_lineno,
         source=source,
     )
-    _assumptions.append(assumption)
+    log = _collecting_log.get()
+    if log is None:
+        raise RuntimeError(
+            f"Assumption '{name}' is documented while no assumption log is collecting. Document "
+            "assumptions during a model run, or within `AssumptionLog().collecting()`."
+        )
+    log.add(assumption)
 
 
 class Assumption(RemindMFABaseModel):
@@ -79,14 +88,40 @@ class Assumption(RemindMFABaseModel):
         return str_out
 
 
-def assumptions_str() -> str:
-    return "\n".join(str(a) for a in _assumptions)
+class AssumptionLog:
+    """A log of assumptions."""
+
+    def __init__(self):
+        self.assumptions: list[Assumption] = []
+
+    def add(self, assumption: Assumption):
+        """Record an assumption."""
+        self.assumptions.append(assumption)
+
+    @contextmanager
+    def collecting(self) -> Generator[AssumptionLog]:
+        """Record the assumptions documented within the context in this log."""
+        token = _collecting_log.set(self)
+        try:
+            yield self
+        finally:
+            _collecting_log.reset(token)
+
+    def __str__(self) -> str:
+        return "\n".join(str(a) for a in self.assumptions)
+
+    def to_df(self) -> pd.DataFrame:
+        """Return the assumptions as a pandas DataFrame."""
+        if not self.assumptions:
+            return pd.DataFrame()
+        records = [a.model_dump() | {"file": a.file_relative.as_posix()} for a in self.assumptions]
+        # object dtype keeps missing values as None
+        return pd.DataFrame(records, dtype=object)
+
+    def to_markdown(self) -> str:
+        """Return the assumptions as a markdown table."""
+        return self.to_df().to_markdown(index=False)
 
 
-def assumptions_df() -> pd.DataFrame:
-    """Return all assumptions as a pandas DataFrame."""
-    if not _assumptions:
-        return pd.DataFrame()
-
-    df = pd.DataFrame([a.model_dump() | {"file": a.file_relative.as_posix()} for a in _assumptions])
-    return df
+_collecting_log: ContextVar[AssumptionLog | None] = ContextVar("collecting_log", default=None)
+"""The assumption log that `add_assumption_doc` records into, set by `AssumptionLog.collecting`."""
