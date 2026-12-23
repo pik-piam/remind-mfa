@@ -79,14 +79,17 @@ jobs:
     - name: Install
       run: uv sync --locked
 
-    - name: Cache MFA input archive
+    - name: Restore cached MFA input archive
+      # Pushes to main always download (and then cache) the input archive to make sure they use the most recent copy
+      if: github.event_name != 'push'
       id: madrat-cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MADRAT_OUTPUTFOLDER }}
         # The archive only changes when `input.input_data_revision` or
         # `input.region_mapping` in config/default.toml change.
         key: madrat-mfa-${{ hashFiles('config/default.toml') }}
+        restore-keys: madrat-mfa-${{ hashFiles('config/default.toml') }}-
 
     - name: Configure SSH access to the HPC
       env:
@@ -111,8 +114,15 @@ jobs:
         chmod 600 ~/.ssh/config
 
     - name: Download MFA input archive
-      if: steps.madrat-cache.outputs.cache-hit != 'true'
+      if: steps.madrat-cache.outputs.cache-matched-key == ''
       run: uv run scripts/fetch_from_hpc.py mfa-archive hpc --config default --config ci
+
+    - name: Cache MFA input archive
+      if: github.event_name == 'push'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.MADRAT_OUTPUTFOLDER }}
+        key: madrat-mfa-${{ hashFiles('config/default.toml') }}-${{ hashFiles('madrat_output/*.tgz') }}
 
     - name: Run model
       run: uv run remind_mfa --config default --config ci --model all
