@@ -37,8 +37,8 @@ class SteelModel(CommonModel[SteelCfg]):
 
         return SteelVisualizer(cfg=self.cfg.visualization, display_names=self.display_names)
 
-    def run(self):
-        super().run()
+    def _run(self):
+        super()._run()
         assert isinstance(self.future_mfa, SteelMFASystem)
         assert isinstance(self.historical_mfa, SteelMFASystemHistorical)
         self.future_mfa.check_historical_scrap_flows(self.historical_mfa)

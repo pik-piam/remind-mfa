@@ -261,9 +261,9 @@ class CementModel(CommonModel[CementCfg]):
             lifetime_current, lifetime_ref, factor, lifetime_convergence_exponent
         )
 
-    def run(self):
+    def _run(self):
         reconcile = self.cfg.model_switches.parameter_reconciliation
-        super().run(future=not reconcile)
+        super()._run(future=not reconcile)
 
         if reconcile:
             self.run_with_reconciliation()
@@ -297,7 +297,7 @@ class CementModel(CommonModel[CementCfg]):
     def run_with_reconciliation(self):
         """Run the full reconciled model pipeline, producing both top-down and bottom-up MFAs.
 
-        Called by `run()` when `parameter_reconciliation` is enabled, after the base run has
+        Called by `_run()` when `parameter_reconciliation` is enabled, after the base run has
         computed the historical MFA only. Runs a parameter reconciliation loop that aligns
         historical top-down and bottom-up stocks, then propagates reconciled parameters into the
         future projection.

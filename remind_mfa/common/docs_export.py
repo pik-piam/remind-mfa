@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 from pydantic import PrivateAttr
 
-from remind_mfa.common.assumptions_doc import assumptions_df
 from remind_mfa.common.common_config import DocsExportCfg
 from remind_mfa.common.common_definition import ExtrapolationDefinition, PlainDataPointDefinition
 from remind_mfa.common.common_definition import scenario_parameters as common_scn_prm_def
@@ -126,8 +125,9 @@ class DocumentationExporter(RemindMFABaseModel):
 
     def assumptions_to_markdown(self):
         """Write the table of assumptions documented during the model run."""
-        df = assumptions_df()
-        write_docs_file(self.model_docs_path / "assumptions.md", df.to_markdown(index=False))
+        write_docs_file(
+            self.model_docs_path / "assumptions.md", self._model.assumptions.to_markdown()
+        )
 
     def cfg_to_markdown(self):
         """Write the table of all config fields of the model."""

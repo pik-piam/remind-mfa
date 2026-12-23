@@ -13,7 +13,6 @@ import numpy as np
 from pydantic import PrivateAttr
 import pandas as pd
 
-from remind_mfa.common.assumptions_doc import assumptions_str
 from remind_mfa.common.common_config import ExportCfg
 from remind_mfa.common.common_mappings import CommonDisplayNames
 from remind_mfa.common.common_mfa_system import CommonMFASystem
@@ -118,7 +117,7 @@ class CommonDataExporter(RemindMFABaseModel):
         if self.cfg.assumptions.do_export:
             file_out = self.export_path("assumptions", "assumptions.txt")
             with open(file_out, "w") as f:
-                f.write(assumptions_str())
+                f.write(str(self._model.assumptions))
         DocumentationExporter(cfg=self.cfg.docs, display_names=self.display_names).export(
             self._model
         )
@@ -538,7 +537,8 @@ class CommonDataExporter(RemindMFABaseModel):
         Args:
             variables (list[RemindInputVariable]): Variables to write.
             dataset (str): Name of the export dataset.
-            check_values (bool): Whether to reject NaN and negative values.
+            check_values (bool): Whether to set negative round-off to zero and reject NaN and
+                negative values.
         """
         if dataset not in self.FLAT_DATASETS:
             export_dir = Path(self.export_path(dataset))
@@ -548,9 +548,31 @@ class CommonDataExporter(RemindMFABaseModel):
         for variable in variables:
             array = variable.calculation_function(self._model.future_mfa)
             if check_values:
+                array = self._zero_round_off(array)
                 self._check_variable_values(dataset, variable.name, array)
             df = array.to_df().rename(columns={"value": variable.name})
             df.to_csv(self.export_path(dataset, f"{variable.name}.csv"))
+
+    @staticmethod
+    def _zero_round_off(array: fd.FlodymArray, rel_tol: float = 1e-12) -> fd.FlodymArray:
+        """Set negative values that are only floating point round-off to zero.
+
+        Flows that are zero can come out of the computation as tiny negative numbers. Values above
+        ``-rel_tol`` times the largest absolute value of the array count as round-off. Larger
+        negative values are kept.
+
+        Args:
+            array (fd.FlodymArray): Values.
+            rel_tol (float): Tolerance relative to the largest absolute value.
+
+        Returns:
+            fd.FlodymArray: A copy of the array without negative round-off.
+        """
+        values = array.values
+        atol = rel_tol * np.abs(values).max(initial=0.0)
+        cleaned = array.copy()
+        cleaned.values[(values < 0) & (values > -atol)] = 0.0
+        return cleaned
 
     @staticmethod
     def _check_variable_values(

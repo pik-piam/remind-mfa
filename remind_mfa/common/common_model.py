@@ -2,11 +2,11 @@ import copy
 import logging
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, final
 import flodym as fd
 import numpy as np
 
-from remind_mfa.common.assumptions_doc import add_assumption_doc
+from remind_mfa.common.assumptions_doc import AssumptionLog, add_assumption_doc
 from remind_mfa.common.common_config import CommonCfg
 from remind_mfa.common.scenarios import ScenarioReader
 from remind_mfa.common.common_definition import scenario_parameters as common_scn_prm_def
@@ -46,16 +46,28 @@ class CommonModel[CfgT: CommonCfg]:
     time_factor_prms = {"horizontal_shift_base": None, "growth_rate": None}
 
     def __init__(self, cfg: dict):
-        self.cfg = self.ConfigCls(**cfg)
-        self.set_definition()
-        self.read_data()
-        self.check_parameters()
-        self.read_scenario_parameters()
-        self.select_driver_scen()
-        self.modify_parameters()
-        self.calculate_derived_parameters()
+        self.assumptions = AssumptionLog()
+        """Assumptions documented during the initialization and run of this model."""
+        with self.assumptions.collecting():
+            self.cfg = self.ConfigCls(**cfg)
+            self.set_definition()
+            self.read_data()
+            self.check_parameters()
+            self.read_scenario_parameters()
+            self.select_driver_scen()
+            self.modify_parameters()
+            self.calculate_derived_parameters()
 
-    def run(self, future: bool = True):
+    @final
+    def run(self):
+        """Run the model and do some bookkeeping (like recording the documented assumptions).
+
+        Models customize the run by overriding `_run`.
+        """
+        with self.assumptions.collecting():
+            self._run()
+
+    def _run(self, future: bool = True):
         """Run the historical MFA and, optionally, the future MFA.
 
         Args:

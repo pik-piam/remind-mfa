@@ -1,4 +1,4 @@
-"""Tests for the mrindustry export, named by a prefix template, and the metadata of every export."""
+"""Tests for the mrindustry export: its naming, its metadata and the clean-up of its values."""
 
 import json
 import re
@@ -189,3 +189,30 @@ def test_prefix_with_unknown_placeholder_is_rejected():
 
     with pytest.raises(ValidationError, match="placeholders"):
         get_model_class(ModelNames.STEEL).ConfigCls(**config)
+
+
+def test_negative_round_off_is_set_to_zero():
+    array = fd.FlodymArray(dims=DIMS, values=np.array([[1e9, -1e-8], [5.0, 0.0]]))
+
+    cleaned = CommonDataExporter._zero_round_off(array)
+
+    np.testing.assert_array_equal(cleaned.values, [[1e9, 0.0], [5.0, 0.0]])
+    CommonDataExporter._check_variable_values("mrindustry", "steel_production", cleaned)
+
+
+def test_negative_values_beyond_round_off_are_reported():
+    array = fd.FlodymArray(dims=DIMS, values=np.array([[1e9, -1.0], [5.0, 0.0]]))
+
+    cleaned = CommonDataExporter._zero_round_off(array)
+
+    with pytest.raises(ValueError, match="1 negative values"):
+        CommonDataExporter._check_variable_values("mrindustry", "steel_production", cleaned)
+
+
+def test_round_off_leaves_the_input_unchanged():
+    values = np.array([[1e9, -1e-8], [5.0, 0.0]])
+    array = fd.FlodymArray(dims=DIMS, values=values.copy())
+
+    CommonDataExporter._zero_round_off(array)
+
+    np.testing.assert_array_equal(array.values, values)
