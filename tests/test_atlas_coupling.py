@@ -8,6 +8,7 @@ from remind_mfa.atlas_coupling import (
     AtlasCouplingError,
     AtlasScenarioPkBudg,
     _adjust_plastics_trade,
+    load_plastics_export,
     _ras_balance,
     aggregate_bilateral_trade,
     copy_demand_to_atlas,
@@ -17,6 +18,7 @@ from remind_mfa.atlas_coupling import (
     get_model_spec,
     load_atlas_trade_projection,
     scenario_pkbudg_is_effective,
+    split_plastics_trade,
 )
 from remind_mfa.common.code_version import CodeVersion
 from remind_mfa.common.helpers import ModelNames
@@ -183,29 +185,29 @@ def test_aggregate_bilateral_trade_sums_flows():
     assert exports.to_dict("records") == [{"year": 2025, "region": "A", "quantity": 5.0}]
 
 
-def _write_historic_plastics_trade(tmp_path: Path, monkeypatch, imports: str, exports: str) -> None:
-    parameters_path = tmp_path / "data_in" / "parameters"
-    parameters_path.mkdir(parents=True)
-    header = "* note: dimensions: (Historical Time,Region,Polymer Type,Polymer,value)\n"
-    for flow, rows in (("imports", imports), ("exports", exports)):
-        (parameters_path / f"pl_primary_{flow}.cs4r").write_text(header + rows, encoding="utf-8")
-    monkeypatch.setattr("remind_mfa.atlas_coupling.PROJECT_ROOT", tmp_path)
+def _plastics_trade(rows: list[tuple[int, str, str, float]]) -> pd.DataFrame:
+    """Trade per year, region and polymer, as loaded from the exports of the first MFA run."""
+    return pd.DataFrame(rows, columns=["year", "region", "material", "quantity"])
 
 
-def test_adjust_plastics_trade_keeps_latest_historic_shares_if_balanced(tmp_path, monkeypatch):
-    _write_historic_plastics_trade(
-        tmp_path,
-        monkeypatch,
-        imports="2023,EUR,Plastics,LDPE,100\n"
-        "2024,EUR,Plastics,HDPE,3\n"
-        "2024,EUR,Plastics,LDPE,1\n"
-        "2024,CAN,Plastics,LDPE,1\n",
-        exports="2024,EUR,Plastics,HDPE,1\n2024,EUR,Plastics,LDPE,1\n2024,CAN,Plastics,LDPE,1\n",
+def _constant_trade(years: list[int], trade: dict[str, dict[str, float]]) -> pd.DataFrame:
+    """Trade of the first MFA run with the same values per region and polymer in each year."""
+    return _plastics_trade(
+        [
+            (year, region, polymer, quantity)
+            for year in years
+            for region, polymers in trade.items()
+            for polymer, quantity in polymers.items()
+        ]
     )
 
+
+def test_adjust_plastics_trade_keeps_shares_of_first_mfa_run_if_balanced():
     imports, exports = _adjust_plastics_trade(
         pd.DataFrame({"year": [2025, 2025], "region": ["EUR", "CAN"], "quantity": [40.0, 60.0]}),
         pd.DataFrame({"year": [2025, 2025], "region": ["EUR", "CAN"], "quantity": [60.0, 40.0]}),
+        mfa_imports=_constant_trade([2025], {"EUR": {"HDPE": 3, "LDPE": 1}, "CAN": {"LDPE": 1}}),
+        mfa_exports=_constant_trade([2025], {"EUR": {"HDPE": 1, "LDPE": 1}, "CAN": {"LDPE": 1}}),
     )
 
     assert imports.to_dict("records") == [
@@ -222,21 +224,18 @@ def test_adjust_plastics_trade_keeps_latest_historic_shares_if_balanced(tmp_path
     ]
 
 
-def test_adjust_plastics_trade_balances_polymers_and_keeps_region_totals(tmp_path, monkeypatch):
-    # Historic shares imply HDPE:LDPE odds of 1 for imports and 3 for exports. RAS settles on
-    # their geometric mean sqrt(3) for both flows.
-    _write_historic_plastics_trade(
-        tmp_path,
-        monkeypatch,
-        imports="2024,A,Plastics,HDPE,1\n2024,A,Plastics,LDPE,1\n"
-        "2024,B,Plastics,HDPE,2\n2024,B,Plastics,LDPE,2\n",
-        exports="2024,A,Plastics,HDPE,3\n2024,A,Plastics,LDPE,1\n"
-        "2024,B,Plastics,HDPE,6\n2024,B,Plastics,LDPE,2\n",
-    )
-
+def test_adjust_plastics_trade_balances_polymers_and_keeps_region_totals():
+    # The shares of the first MFA run imply HDPE:LDPE odds of 1 for imports and 3 for exports.
+    # RAS settles on their geometric mean sqrt(3) for both flows.
     imports, exports = _adjust_plastics_trade(
         pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [1.0, 3.0]}),
         pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [2.5, 1.5]}),
+        mfa_imports=_constant_trade(
+            [2025], {"A": {"HDPE": 1, "LDPE": 1}, "B": {"HDPE": 1, "LDPE": 1}}
+        ),
+        mfa_exports=_constant_trade(
+            [2025], {"A": {"HDPE": 3, "LDPE": 1}, "B": {"HDPE": 3, "LDPE": 1}}
+        ),
     )
 
     for flow, totals in ((imports, [1.0, 3.0]), (exports, [2.5, 1.5])):
@@ -246,6 +245,55 @@ def test_adjust_plastics_trade_balances_polymers_and_keeps_region_totals(tmp_pat
     assert imports.groupby("material")["quantity"].sum().tolist() == pytest.approx(
         exports.groupby("material")["quantity"].sum().tolist()
     )
+
+
+def test_split_plastics_trade_uses_shares_of_first_mfa_run():
+    imports, exports = split_plastics_trade(
+        pd.DataFrame({"year": [2025, 2030], "region": ["A", "A"], "quantity": [10.0, 20.0]}),
+        pd.DataFrame({"year": [2025, 2030], "region": ["B", "B"], "quantity": [10.0, 20.0]}),
+        mfa_imports=_plastics_trade(
+            [
+                (2025, "A", "HDPE", 4.0),
+                (2025, "A", "PUR", 1.0),
+                (2030, "A", "HDPE", 9.0),
+                (2030, "A", "PUR", 1.0),
+            ]
+        ),
+        mfa_exports=_plastics_trade(
+            [
+                (2025, "B", "HDPE", 3.0),
+                (2025, "B", "PUR", 1.0),
+                (2030, "B", "HDPE", 1.0),
+                (2030, "B", "PUR", 1.0),
+            ]
+        ),
+    )
+
+    region_a = imports.loc[imports["region"] == "A"].set_index(["year", "material"])["quantity"]
+    assert region_a.to_dict() == pytest.approx(
+        {(2025, "HDPE"): 8.0, (2025, "PUR"): 2.0, (2030, "HDPE"): 18.0, (2030, "PUR"): 2.0}
+    )
+    region_b = exports.loc[exports["region"] == "B"].set_index(["year", "material"])["quantity"]
+    assert region_b.to_dict() == pytest.approx(
+        {(2025, "HDPE"): 7.5, (2025, "PUR"): 2.5, (2030, "HDPE"): 10.0, (2030, "PUR"): 10.0}
+    )
+
+
+def test_load_plastics_export_renames_columns_and_clips_negative_values(tmp_path):
+    path = tmp_path / "plastics_production.csv"
+    pd.DataFrame(
+        {
+            "Time": [2025, 2025],
+            "Region": ["A", "A"],
+            "Polymer": ["HDPE", "PUR"],
+            "plastics_production": [2.0, -1.0],
+        }
+    ).to_csv(path, index=False)
+
+    assert load_plastics_export(path).to_dict("records") == [
+        {"year": 2025, "region": "A", "material": "HDPE", "quantity": 2.0},
+        {"year": 2025, "region": "A", "material": "PUR", "quantity": 0.0},
+    ]
 
 
 def test_ras_balance_clears_global_trade_per_good():
@@ -270,18 +318,14 @@ def test_ras_balance_rejects_infeasible_zero_pattern():
         _ras_balance(imports, exports)
 
 
-def test_adjust_plastics_trade_rejects_regions_without_historic_shares(tmp_path, monkeypatch):
-    _write_historic_plastics_trade(
-        tmp_path,
-        monkeypatch,
-        imports="2024,A,Plastics,LDPE,1\n",
-        exports="2024,A,Plastics,LDPE,1\n2024,B,Plastics,LDPE,1\n",
-    )
-
-    with pytest.raises(AtlasCouplingError, match=r"no polymer shares .*\['B'\]"):
+def test_adjust_plastics_trade_rejects_regions_without_trade_in_first_mfa_run():
+    # B imports in ATLAS, but not in the first MFA run
+    with pytest.raises(AtlasCouplingError, match=r"no plastics imports .*\['B'\]"):
         _adjust_plastics_trade(
             pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [1.0, 1.0]}),
             pd.DataFrame({"year": [2025, 2025], "region": ["A", "B"], "quantity": [1.0, 1.0]}),
+            mfa_imports=_constant_trade([2025], {"A": {"LDPE": 1}}),
+            mfa_exports=_constant_trade([2025], {"A": {"LDPE": 1}, "B": {"LDPE": 1}}),
         )
 
 
@@ -378,14 +422,7 @@ def test_load_atlas_trade_projection_uses_baseline_sheet_for_plastics(tmp_path):
     assert data["quantity"].tolist() == [2.0]
 
 
-def test_copy_trade_writes_cs4r_files_for_plastics(tmp_path, monkeypatch):
-    _write_historic_plastics_trade(
-        tmp_path,
-        monkeypatch,
-        imports="2024,A,Plastics,LDPE,1\n2024,B,Plastics,LDPE,1\n",
-        exports="2024,A,Plastics,LDPE,1\n2024,B,Plastics,LDPE,1\n",
-    )
-
+def test_copy_trade_writes_cs4r_files_for_plastics(tmp_path):
     regions, _ = _write_dimensions(tmp_path)
     projection = tmp_path / "future.xlsx"
     _write_projection(
@@ -394,6 +431,21 @@ def test_copy_trade_writes_cs4r_files_for_plastics(tmp_path, monkeypatch):
         + [{"i": "B", "j": "A", "year": year, "quantity": 3.0} for year in (2025, 2026)],
         sheet_name="Baseline_q_ij",
     )
+
+    atlas_export_path = tmp_path / "atlas"
+    atlas_export_path.mkdir()
+    for name, column in (
+        ("plastics_imports.csv", "plastics_imports"),
+        ("plastics_exports.csv", "plastics_exports"),
+    ):
+        pd.DataFrame(
+            {
+                "Time": [2025, 2025, 2026, 2026],
+                "Region": ["A", "B"] * 2,
+                "Polymer": ["LDPE"] * 4,
+                column: [1.0] * 4,
+            }
+        ).to_csv(atlas_export_path / name, index=False)
 
     imports_path, exports_path = copy_trade_to_mfa(
         model=ModelNames.PLASTICS,
@@ -404,6 +456,7 @@ def test_copy_trade_writes_cs4r_files_for_plastics(tmp_path, monkeypatch):
         scenario_pkbudg=AtlasScenarioPkBudg.BUDG_650,
         input_data_path=tmp_path / "mfa",
         region_dimension_path=regions,
+        atlas_export_path=atlas_export_path,
     )
 
     assert imports_path.read_text(encoding="utf-8") == (
@@ -416,3 +469,25 @@ def test_copy_trade_writes_cs4r_files_for_plastics(tmp_path, monkeypatch):
         "2025,A,LDPE,2.0\n2025,B,LDPE,3.0\n"
         "2026,A,LDPE,2.0\n2026,B,LDPE,3.0\n"
     )
+
+
+def test_copy_trade_for_plastics_requires_atlas_export_path(tmp_path):
+    regions, _ = _write_dimensions(tmp_path)
+    projection = tmp_path / "future.xlsx"
+    _write_projection(
+        projection,
+        [
+            {"i": "A", "j": "B", "year": 2025, "quantity": 2.0},
+            {"i": "B", "j": "A", "year": 2025, "quantity": 2.0},
+        ],
+        sheet_name="Baseline_q_ij",
+    )
+
+    with pytest.raises(AtlasCouplingError, match="export folder of the first MFA run"):
+        copy_trade_to_mfa(
+            model=ModelNames.PLASTICS,
+            source=projection,
+            scenario_pkbudg=AtlasScenarioPkBudg.BUDG_1000,
+            input_data_path=tmp_path / "mfa",
+            region_dimension_path=regions,
+        )

@@ -214,7 +214,7 @@ class PlasticsMFASystemFuture(CommonMFASystem):
         flw["primary_market => manufacturing"][...] = flw["manufacturing => manufactured_products_market"]
         # the historical trade resolves the polymer type 'P', the demand does not; expanding the
         # demand with the polymer type mapping keeps the excess reassignment within each polymer type
-        self.cap_historical_net_imports_to_demand(
+        self.cap_net_imports_to_demand(
             trade=historical_trade["primary"],
             demand=flw["primary_market => manufacturing"] * prm["polymer_type_mapping"],
             category_dim="p",
@@ -222,6 +222,14 @@ class PlasticsMFASystemFuture(CommonMFASystem):
 
         if "primary" in self.get_trade_markets_from_data():
             self.set_trade_from_data("primary", historical_trade["primary"].sum_over("P"))
+            # the trade data (e.g. ATLAS) is not constrained by the polymer demand, so net imports
+            # above it are reassigned to the other polymers of the region, and capped where they
+            # exceed its total demand
+            self.cap_net_imports_to_demand(
+                trade=trd["primary"],
+                demand=flw["primary_market => manufacturing"],
+                category_dim="p",
+            )
         elif self.cfg.transience.trade_scenario in ("fix_supply_alpha0", "fix_supply_alpha1"):
             if self.cfg.transience.baseline_pickle_path is None:
                 raise ValueError("TRANSIENCE trade extrapolation scenario 'fix_supply' requires a baseline_pickle_path to be provided in the config. Please provide a valid path or choose a different trade extrapolation scenario.")

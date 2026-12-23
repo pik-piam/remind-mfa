@@ -56,6 +56,16 @@ class PlasticsDataExporter(CommonDataExporter):
             + mfa.flows["aux_recyclate_market => primary_market"]
         ).sum_to(("t", "r", "p"))
 
+    @staticmethod
+    def _plastics_primary_imports(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Imports of primary plastics."""
+        return mfa.flows["imports => primary_market"].sum_to(("t", "r", "p"))
+
+    @staticmethod
+    def _plastics_primary_exports(mfa: fd.MFASystem) -> fd.FlodymArray:
+        """Exports of primary plastics."""
+        return mfa.flows["primary_market => exports"].sum_to(("t", "r", "p"))
+
     def get_mrindustry_variables(self) -> list[RemindInputVariable]:
         def hvc_production(mfa: fd.MFASystem) -> fd.FlodymArray:
             """HVC production for plastics production"""
@@ -84,6 +94,17 @@ class PlasticsDataExporter(CommonDataExporter):
             RemindInputVariable(
                 name="plastics_production",
                 calculation_function=PlasticsDataExporter._plastics_primary_production,
+                unit="t/yr",
+            ),
+            # not read by ATLAS, but used to split the ATLAS trade into polymers
+            RemindInputVariable(
+                name="plastics_imports",
+                calculation_function=PlasticsDataExporter._plastics_primary_imports,
+                unit="t/yr",
+            ),
+            RemindInputVariable(
+                name="plastics_exports",
+                calculation_function=PlasticsDataExporter._plastics_primary_exports,
                 unit="t/yr",
             ),
         ]

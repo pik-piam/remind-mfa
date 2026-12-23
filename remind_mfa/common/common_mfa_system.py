@@ -234,7 +234,7 @@ class CommonMFASystem(fd.MFASystem):
         tolerance = 10 * self._absolute_float_precision
         excess, net_flow_total = trade.cap_net(limit, direction=direction, tolerance=tolerance)
         if warn and (excess.values > tolerance).any():
-            self._warn_historical_net_trade_cap(
+            self._warn_net_trade_cap(
                 trade.name or "trade",
                 excess,
                 net_flow_total,
@@ -259,7 +259,7 @@ class CommonMFASystem(fd.MFASystem):
         trade.imports[...] = (demand - supply).maximum(0)
         trade.balance(to="minimum")
 
-    def cap_historical_net_imports_to_demand(
+    def cap_net_imports_to_demand(
         self,
         trade: Trade,
         demand: fd.FlodymArray,
@@ -267,6 +267,9 @@ class CommonMFASystem(fd.MFASystem):
     ):
         """Cap a trade's net imports at domestic demand so downstream production / manufacturing
         flows cannot go negative.
+
+        Used for historical trade data and for future trade read from data (e.g. ATLAS), which
+        both are not constrained by the MFA's demand.
 
         If ``category_dim`` is given (e.g. polymer 'p' for plastics primary trade), the excess of
         net imports over demand is first reassigned to the sibling categories (see
@@ -341,7 +344,7 @@ class CommonMFASystem(fd.MFASystem):
         export_increase = export_decrease.sum_over(category_dim) * increase_share
         trade.exports[...] = (trade.exports - export_decrease + export_increase).maximum(0)
 
-    def _warn_historical_net_trade_cap(
+    def _warn_net_trade_cap(
         self,
         trade_name: str,
         excess: fd.FlodymArray,
@@ -350,7 +353,9 @@ class CommonMFASystem(fd.MFASystem):
         eps: float,
         direction: Literal["imports", "exports"],
     ):
-        """Emit a detailed warning listing where historical net imports/exports were capped.
+        """Emit a detailed warning listing where historical or future net imports/exports were
+        capped. Trade on the historical time dimension 'h' is reported as historical, trade on 't'
+        as future.
 
         Groups the affected coordinates by region and reports category breakdown plus affected
         years. Works for any dimension set: ``excess`` may be as small as ``(h, r)`` (no category
@@ -363,6 +368,7 @@ class CommonMFASystem(fd.MFASystem):
         coords = excess.items_where(lambda x: x > tolerance)
         letters = excess.dims.letters
         t_letter = "h" if "h" in letters else "t"
+        period = "historical" if t_letter == "h" else "future"
         h_idx = letters.index(t_letter)
         r_idx = letters.index("r")
         extra_idx = [i for i, letter in enumerate(letters) if letter not in (t_letter, "r")]
@@ -385,7 +391,7 @@ class CommonMFASystem(fd.MFASystem):
             (excess.sum_to(sum_dims) / total.maximum(0).sum_to(sum_dims).maximum(eps)).values
         )
         logging.warning(
-            f"'{trade_name}' trade: historical net {direction} exceed domestic {target}; "
+            f"'{trade_name}' trade: {period} net {direction} exceed domestic {target}; "
             f"capped {len(coords)} entries in {len(by_region)} regions. "
             f"Net {direction} reduced by up to {max_reduction:.0%} in a single region and year "
             f"to match {target}. Enable logging.DEBUG to see affected regions."
