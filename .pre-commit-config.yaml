@@ -8,6 +8,12 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-yaml
+        exclude: ^mkdocs\.yml$
+      # MkDocs uses !!python/name for Mermaid diagrams, so check only the syntax of mkdocs.yml.
+      - id: check-yaml
+        name: Check MkDocs YAML syntax
+        files: ^mkdocs\.yml$
+        args: [--unsafe]
       - id: check-case-conflict
       - id: end-of-file-fixer
       - id: trailing-whitespace

@@ -23,3 +23,10 @@ python:
        command: sync
        groups:
          - docs
+
+# Check out the ATLAS submodules, whose docs are included under docs/atlas/
+submodules:
+  include:
+    - ATLAS-Trade
+    - ATLAS_Trade_data_pipeline
+  recursive: false
