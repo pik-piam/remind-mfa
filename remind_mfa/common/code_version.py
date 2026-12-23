@@ -55,6 +55,11 @@ class GitCheckout:
             return None
         return lines[1]
 
+    def tag_sha(self, tag: str) -> str | None:
+        """Full sha of the commit that a tag points to, None if there is no such tag."""
+        output = self._git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
+        return output.strip() if output else None
+
     def changes(self) -> str | None:
         """Uncommitted changes of the tracked files as a patch, None if there are none."""
         return self._git("diff", "--binary", "HEAD") or None
