@@ -7,6 +7,9 @@ import pytest
 from remind_mfa.common.trade import Trade
 from remind_mfa.common.trade_extrapolation import TradeExtrapolator
 
+# the code under test documents assumptions, which needs a collecting assumption log
+pytestmark = pytest.mark.usefixtures("assumption_log")
+
 H = fd.Dimension(name="Historical Time", letter="h", items=list(range(2000, 2006)))
 # long future horizon, so that the critically damped blend of the trade has converged at its end
 T = fd.Dimension(name="Time", letter="t", items=list(range(2000, 2201)))

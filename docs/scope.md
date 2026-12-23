@@ -12,6 +12,7 @@ REMIND-MFA can be run with country-level resolution (249 countries) or arbitrary
 |----------------|-------------|
 | `h12` (default) | The 12-region aggregation of the REMIND integrated assessment model. Model results were validated at this level. |
 | `eu21` | A variant of `h12` which further refines the two European regions, resulting in a total of 21 world regions. |
+| `gtap155` | 155 regions based on the regions of the GTAP database [@GTAPregions], many of which are single countries. Each region lies within one `eu21` and one `h12` region. |
 | `iso249` | Country-level resolution. Since input data availability is limited for some countries, results at this resolution should be used with caution. |
 
 ## Temporal resolution
