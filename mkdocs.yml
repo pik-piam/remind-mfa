@@ -20,6 +20,7 @@ nav:
   - Applications:
       - TRANSIENCE: transience.md
       - REMIND: remind.md
+      - Running the ATLAS coupling: atlas_setup.md
   - ATLAS trade model:
       - Overview: atlas/trade/index.md
       - User guide: atlas/trade/user_guide.md
