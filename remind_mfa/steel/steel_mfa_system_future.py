@@ -211,7 +211,7 @@ class SteelMFASystem(CommonMFASystem):
         differing = [
             name
             for name, (future, past) in compared.items()
-            if not np.allclose(future.values, past.cast_values_to(future.dims), rtol=1e-6)
+            if not self._allclose_to_scale(future.values, past.cast_values_to(future.dims))
         ]
         if differing:
             raise ValueError(
@@ -220,6 +220,12 @@ class SteelMFASystem(CommonMFASystem):
                 "SteelMFASystemHistorical.compute_flows and SteelMFASystem.compute_flows compute "
                 "the scrap differently."
             )
+
+    @staticmethod
+    def _allclose_to_scale(future: np.ndarray, past: np.ndarray, rtol: float = 1e-6) -> bool:
+        """Whether two flows agree up to floating point round-off."""
+        atol = 1e-12 * np.abs(past).max(initial=0.0)
+        return np.allclose(future, past, rtol=rtol, atol=atol)
 
     def cap_scrap_imports_to_usable_scrap(
         self, max_scrap_production: fd.FlodymArray, domestic_scrap: fd.FlodymArray
