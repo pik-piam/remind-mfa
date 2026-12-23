@@ -28,6 +28,9 @@ from remind_mfa.common.parameter_extrapolation import (
 )
 from remind_mfa.common.scenarios import ExtrapolationScenarioParameter
 
+# the code under test documents assumptions, which needs a collecting assumption log
+pytestmark = pytest.mark.usefixtures("assumption_log")
+
 H = fd.Dimension(name="Historical Time", letter="h", items=list(range(2000, 2006)))
 T = fd.Dimension(name="Time", letter="t", items=list(range(2000, 2011)))
 R = fd.Dimension(name="Region", letter="r", items=["A", "B"])

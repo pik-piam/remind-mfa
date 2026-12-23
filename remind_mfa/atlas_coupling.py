@@ -4,7 +4,7 @@ import math
 import os
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from remind_mfa.common.config_loader import load_config
-from remind_mfa.common.helpers import ModelNames
+from remind_mfa.common.helpers import ExportPrefixTemplate, ModelNames
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ATLAS_DATA_PIPELINE_ROOT = PROJECT_ROOT / "ATLAS_Trade_data_pipeline"
@@ -120,7 +120,6 @@ class CouplingPaths:
     mfa_pipeline_mapping: dict[Path, Path]
     input_data_path: Path
     region_dimension_path: Path
-    time_dimension_path: Path
 
 
 def get_model_spec(model: ModelNames) -> ModelSpec:
@@ -172,7 +171,17 @@ def get_coupling_paths(
     transience_scenario = config["transience"].get("transience_scenario")
     trade_scenario = config["transience"].get("trade_scenario")
     open_gem_alignment = config["transience"].get("open_gem_alignment", False)
-    run_name = f"{export_cfg['prefix']}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
+    prefix_template = ExportPrefixTemplate(export_cfg["prefix"])
+    if "date" in prefix_template.get_identifiers():
+        raise AtlasCouplingError(
+            f"The export prefix '{prefix_template.template}' contains ${{date}}, so the ATLAS "
+            "coupling cannot find the export folder of the MFA run. Use a fixed prefix."
+        )
+    # the same prefix as the MFA run, which runs from the same code
+    prefix = prefix_template.fill()
+    run_name = (
+        f"{prefix}_{model.value}_{scenario}_{region_mapping}_{transience_scenario}_{trade_scenario}"
+    )
     if open_gem_alignment:
         # same suffix as CommonDataExporter.run_path
         run_name += "_OPEN-GEM"
@@ -180,9 +189,8 @@ def get_coupling_paths(
         # same suffix as CommonDataExporter.run_path with export.run_suffix
         run_name += f"_{run_label}"
     export_path = _resolve_path(export_cfg["path"], root)
-    atlas_export_path = export_path / f"{export_cfg['prefix']}_series" / run_name / "atlas"
+    atlas_export_path = export_path / f"{prefix}_batch" / run_name / "atlas"
     input_data_path = _resolve_path(config["input"]["input_data_path"], root)
-    dimensions_path = input_data_path / "dimensions" / spec.name
 
     if not spec.mfa_pipeline_mapping:
         raise AtlasCouplingError(
@@ -205,7 +213,6 @@ def get_coupling_paths(
         mfa_pipeline_mapping=mfa_pipeline_mapping,
         input_data_path=input_data_path,
         region_dimension_path=input_data_path / "parameters" / "regionmapping.csv",
-        time_dimension_path=dimensions_path / "time.csv",
     )
 
 
@@ -622,8 +629,17 @@ def copy_trade_to_mfa(
     return imports_path, exports_path
 
 
-def execute_command(command: Sequence[str], cwd: Path) -> None:
-    """Run one external command."""
-    rendered = " ".join(command)
-    print(f"cwd={Path(cwd)} command={rendered}")
-    subprocess.run(list(command), cwd=cwd, check=True)
+def execute_command(
+    command: Sequence[str], cwd: Path, environment: Mapping[str, str] | None = None
+) -> None:
+    """Run one external command.
+
+    Args:
+        command: The command and its arguments.
+        cwd: Working directory of the command.
+        environment: Variables set for the command on top of the current environment.
+    """
+    environment = dict(environment or {})
+    settings = [f"{key}={value}" for key, value in environment.items()]
+    print(" ".join([f"cwd={Path(cwd)}", *settings, f"command={' '.join(command)}"]))
+    subprocess.run(list(command), cwd=cwd, env=os.environ | environment, check=True)

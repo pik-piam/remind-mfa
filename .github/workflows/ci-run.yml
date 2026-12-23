@@ -33,10 +33,10 @@ jobs:
         # - PRs against the base branch
       BASELINE_REF: ${{ inputs.baseline_ref || (github.event_name == 'push' && github.event.before) || github.event.pull_request.base.ref || 'main' }}
     # Guard: Only run this job on PRs only for trusted contributors (since we are using secrets and accessing the HPC)
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.author_association == 'COLLABORATOR' || github.event.pull_request.author_association == 'OWNER'
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.author_association == 'COLLABORATOR' || github.event.pull_request.author_association == 'OWNER' || github.event.pull_request.user.login == 'renovate[bot]'
     steps:
     - name: Checkout
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         submodules: false
@@ -70,10 +70,10 @@ jobs:
         git submodule update --init --depth 1 data_in/piam_mappings
 
     - name: Install uv
-      uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         enable-cache: true
-        version: "0.11.28"
+        version: "0.13.13"
         python-version: "3.14"
 
     - name: Install
@@ -81,7 +81,7 @@ jobs:
 
     - name: Cache MFA input archive
       id: madrat-cache
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MADRAT_OUTPUTFOLDER }}
         # The archive only changes when `input.input_data_revision` or
@@ -118,7 +118,7 @@ jobs:
       run: uv run remind_mfa --config default --config ci --model all
 
     - name: Check out baseline
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.BASELINE_REF }}
         path: baseline
@@ -146,13 +146,13 @@ jobs:
         echo "label=$label" >> "$GITHUB_OUTPUT"
 
     - name: Stage for deployment
-      # The above run exports all figures as HTML into data_out/ci_series/
+      # The above run exports all figures as HTML into data_out/ci_batch/
       # Copy only the HTML pages and plotly.min.js; pickles etc. may exceed Cloudflare's file size limit.
       run: |
         set -eu
         rm -rf site
         rsync -am --include='*/' --include='*.html' --include='*.js' --exclude='*' \
-          data_out/ci_series/ site/
+          data_out/ci_batch/ site/
         test -f site/index.html
         du -sh site
 
@@ -175,8 +175,8 @@ jobs:
         mkdir -p site/comparison "$SUMMARY_DIR"
         status=0
         for model in steel cement plastics; do
-          baseline=$(ls baseline/data_out/ci_series/ci_${model}_*/model.pickle 2>/dev/null | head -n 1)
-          run=$(ls data_out/ci_series/ci_${model}_*/model.pickle 2>/dev/null | head -n 1)
+          baseline=$(ls baseline/data_out/ci_batch/ci_${model}_*/model.pickle 2>/dev/null | head -n 1)
+          run=$(ls data_out/ci_batch/ci_${model}_*/model.pickle 2>/dev/null | head -n 1)
           if [ -z "$baseline" ] || [ -z "$run" ]; then
             echo "No pickle for $model (baseline: '$baseline', run: '$run')" >&2
             status=1
@@ -204,7 +204,7 @@ jobs:
     - name: Deploy to Cloudflare Pages
       id: deploy
       if: env.CLOUDFLARE_API_TOKEN != ''
-      uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+      uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
       with:
         apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -274,7 +274,7 @@ jobs:
       run: |
         set -eu
         uv run remind_mfa --config default --config update_docs --model all
-        git add --all docs
+        git add --all docs config/scenarios/README.md
         if ! git diff --cached --quiet; then
           git diff --cached --stat
           echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -283,7 +283,7 @@ jobs:
     - name: Create GitHub App token
       id: app-token
       if: steps.docs.outputs.changed == 'true'
-      uses: actions/create-github-app-token@v3
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         client-id: ${{ vars.REMIND_BOT_APP_CLIENT_ID }}
         private-key: ${{ secrets.REMIND_BOT_APP_PRIVATE_KEY }}
@@ -310,6 +310,7 @@ jobs:
             exit 0
           fi
           echo "::error::Could not push the updated docs. Allow edits by maintainers on the PR," \
-            "or run 'uv run remind_mfa --config default --config update_docs --model all' and commit docs/."
+            "or run 'uv run remind_mfa --config default --config update_docs --model all' and" \
+            "commit docs/ and config/scenarios/README.md."
           exit 1
         fi

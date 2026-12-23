@@ -7,6 +7,9 @@ import pytest
 from remind_mfa.common.trade import Trade
 from remind_mfa.common.trade_extrapolation import OpenGemTradeAligner
 
+# the code under test documents assumptions, which needs a collecting assumption log
+pytestmark = pytest.mark.usefixtures("assumption_log")
+
 T = fd.Dimension(name="Time", letter="t", items=list(range(2020, 2031)))
 R = fd.Dimension(name="Region", letter="r", items=["A", "EUR", "C"])
 U = fd.Dimension(name="End Use", letter="u", items=["x", "y"])
