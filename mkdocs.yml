@@ -8,23 +8,34 @@ nav:
       - Configuration: config.md
       - Methodology: methodology.md
       - Input data: input_data.md
-  - Sub-modules:
-      - Steel MFA: steel.md
+  - Material models:
       - Plastics MFA: plastics.md
+      - Steel MFA: steel.md
       - Cement MFA: cement.md
-  - REMIND-MFA in TRANSIENCE:
-      - Context: transience_context.md
-      - Integration in MIC3: mic3_integration.md
+  - Applications:
+      - TRANSIENCE: transience.md
+      - REMIND: remind.md
 theme: readthedocs
 plugins:
   - search
+  - drawio
+  - caption:
+      # Keep the space after "{" in figure captions, e.g. { #fig-layout-steps }.
+      # mkdocs-caption 1.3.0 needs it to separate the identifier and id attributes.
+      figure:
+        caption_prefix: "<strong>{Identifier} {index}:</strong>"
   - include-markdown
   - bibtex:
       bib_file: "docs/all_refs.bib"
       csl_file: "docs/apa.csl"
 markdown_extensions:
+  - attr_list
   - footnotes
+  - pymdownx.arithmatex:
+      generic: true
 extra_css:
   - 'css/custom.css'
 extra_javascript:
   - 'js/add_table_class.js'
+  - 'js/mathjax.js'
+  - 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js'

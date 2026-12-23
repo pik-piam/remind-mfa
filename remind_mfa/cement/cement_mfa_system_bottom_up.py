@@ -1,6 +1,7 @@
 import flodym as fd
 
 from remind_mfa.cement.cement_mfa_system_future import StockDrivenCementMFASystem
+from remind_mfa.common.helpers import clip_negative_arr
 from remind_mfa.common.trade import TradeSet
 from remind_mfa.common.data_blending import PDController
 
@@ -70,15 +71,19 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """
         Perform all computations for the MFA system.
         The building split and MI parameters for the bottom-up MFA should ultimately set the inflow,
-        but the data only describes the splits/mi of the current stock of the bottom-up MFA.
+        but the data only describes the splits/MI of the current floorspace stock.
         Here, we assume a constant split/MI in the historical period, which will rebuild
-        the recently observed stock. Thereafter (in future), scenario-adjusted split/MI
-        are applied to the inflow, and the stock is computed from there.
+        the historical bottom-up stock. For the future, scenario-adjusted inflow splits/MIs
+        are applied to the inflow, and the bottom-up stock is computed from there.
+
         Implementation approach:
         1. Compute the floorspace inflow (both historical and future) from the floorspace
            stock (common end uses c).
         2. Apply the residential type split, structure split and MI to the floorspace inflow and
-           calculate the inflow-driven DSM to get the bottom-up concrete stock (b, s).
+           calculate the inflow-driven DSM to get the bottom-up concrete stock (b, s). For the
+           historical period, this is the same as simply applying the splits/MI directly to the
+           historical floorspace. For the future, this correctly applies the scenario-adjusted
+           inflow splits/MI.
         3. Extend the td inflow (from `td_use`, end uses u) to extended end uses and
            structures (e, s) and calculate the inflow-driven DSM to get the extended td stock.
         4. Combine the extended td stock with the bu concrete stock, which transitions smoothly
@@ -100,11 +105,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         prm = self.parameters
         stk = self.stocks
 
-        stock = prm["floorspace"]  # TODO remove once mrmfa is fixed
-        stock[{"t": [y for y in stock.dims["t"].items if y < 2000]}] = (
-            0  # TODO remove once mrmfa is fixed
-        )
-        stk["floorspace"].stock = stock
+        stk["floorspace"].stock = self.calc_total_floorspace(prm)
         self.set_prms_and_compute(stk["floorspace"])
 
     def compute_bottom_up_stock(self) -> fd.FlodymArray:
@@ -113,8 +114,10 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         """
         stk = self.stocks
 
+        # negative floorspace inflow (stock decline faster than lifetime outflow) is clipped to zero
+        floorspace_inflow = clip_negative_arr(stk["floorspace"].inflow)
         stk["bu_use"].inflow[...] = self.concrete_from_floorspace(
-            stk["floorspace"].inflow, self.parameters
+            floorspace_inflow, self.parameters
         )
         self.set_prms_and_compute(stk["bu_use"])
         return stk["bu_use"].stock
@@ -294,6 +297,20 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         stock.compute()
 
     @staticmethod
+    def calc_total_floorspace(prm: dict[str, fd.FlodymArray]) -> fd.FlodymArray:
+        """Total gross floorspace stock (m2) by common end use (c).
+
+        Computed from the occupied net floorspace per capita, the population and the
+        net-to-gross ratio. The floorspace is scaled up from occupied to total stock
+        (including vacant floorspace and, for residential, second homes) by the unoccupied
+        floorspace share (share of the total stock): total = occupied / (1 - share).
+        """
+        floorspace_pc = prm["floorspace_pc"]
+        floorspace = floorspace_pc * prm["population"] * prm["floorspace_net_to_gross"]
+        floorspace = floorspace / (1.0 - prm["unoccupied_floorspace_share"])
+        return floorspace
+
+    @staticmethod
     def concrete_from_floorspace(
         floorspace: fd.FlodymArray, prm: dict[str, fd.FlodymArray]
     ) -> fd.FlodymArray:
@@ -302,12 +319,7 @@ class StockDrivenBottomUpCementMFASystem(StockDrivenCementMFASystem):
         The splits always sum to 1; `get_shares_over` re-asserts this to signal to the
         reconciliation optimizer that changing the sum has no effect.
         """
-        # scale up occupied to total residential floorspace (vacant dwellings and second homes)
-        total_floorspace = floorspace.copy()
-        total_floorspace[{"c": "Residential"}] = floorspace[{"c": "Residential"}] / (
-            1.0 - prm["unoccupied_residential_stock_share"]
-        )
-        floorspace_bu = expand_common_to_bu(total_floorspace, prm)
+        floorspace_bu = expand_common_to_bu(floorspace, prm)
         structure_shares = prm["structure_split"].get_shares_over(("s",))
         concrete = floorspace_bu * structure_shares * prm["concrete_building_mi"]
         return concrete

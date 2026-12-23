@@ -18,6 +18,7 @@ from remind_mfa.atlas_coupling import (
     load_atlas_trade_projection,
     scenario_pkbudg_is_effective,
 )
+from remind_mfa.common.code_version import CodeVersion
 from remind_mfa.common.helpers import ModelNames
 
 
@@ -99,6 +100,33 @@ def test_coupling_paths_read_from_run_folder_with_label_suffix(tmp_path, monkeyp
     assert list(labelled.mfa_pipeline_mapping.values()) == list(
         unlabelled.mfa_pipeline_mapping.values()
     )
+
+
+def write_prefix_config(tmp_path: Path, prefix: str) -> Path:
+    config = tmp_path / "prefix.toml"
+    config.write_text(f'[base.export]\n    prefix = "{prefix}"\n')
+    return config
+
+
+def test_coupling_paths_fill_the_export_prefix_like_the_mfa_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_MFA_INPUT_DIRECTORY", str(tmp_path))
+    prefix_config = write_prefix_config(tmp_path, "atlas_${version}_${hash}")
+
+    paths = get_coupling_paths(ModelNames.STEEL, ["default", "hpc", "atlas_run1", prefix_config])
+
+    code = CodeVersion.detect()
+    prefix = f"atlas_{code.remind_mfa_version}_{code.short_sha}"
+    run_folder = next(iter(paths.mfa_pipeline_mapping)).parents[1]
+    assert run_folder.parent.name == f"{prefix}_batch"
+    assert run_folder.name.startswith(f"{prefix}_steel_")
+
+
+def test_coupling_paths_reject_an_export_prefix_with_the_date(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_MFA_INPUT_DIRECTORY", str(tmp_path))
+    prefix_config = write_prefix_config(tmp_path, "atlas_${date}")
+
+    with pytest.raises(AtlasCouplingError, match="Use a fixed prefix"):
+        get_coupling_paths(ModelNames.STEEL, ["default", "hpc", "atlas_run1", prefix_config])
 
 
 def test_pipeline_inputs_of_steel_are_required_for_plastics(tmp_path, monkeypatch):
