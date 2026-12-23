@@ -103,6 +103,27 @@ Similarly, `uv run scripts/fetch_from_hpc.py mrindustry-sources <hpc>` copies th
 
 The model results of the preprint are published on [Zenodo](https://doi.org/10.5281/zenodo.23804452). They cover the years 2025 to 2100 for both the REMIND 12-region aggregation and country-level resolution.
 
+### Use the results in REMIND
+
+The results of REMIND-MFA are a source of the R package [`mrindustry`](https://github.com/pik-piam/mrindustry), which contributes to the input data of REMIND. To use new results in REMIND, you need access to the PIK cluster:
+
+0. Commit your code changes to the MFA (this is not strictly necessary, but makes a few steps below easier)
+
+1. Run all models with the `mrindustry` configuration:
+   ```bash
+   uv run remind-mfa --config default --config mrindustry --model all
+   ```
+   The results are written to `data_out/mrindustry_<version>_<hash>_batch`.
+2. Upload the results to the cluster, where `<hpc>` is its ssh address/alias:
+   ```bash
+   uv run scripts/upload_to_hpc.py <hpc>
+   ```
+   The script asks which results to upload.
+   Afterwards, the results are in the folder `/p/projects/rd3mod/inputdata/sources/MFA/<name>` on the cluster, where `name` combines the version with the commit info (e.g. `1.1.0-34a27471`).
+   Use `--suffix` to choose another name.
+3. Enter this name in [`inst/extdata/MFA_version.txt`](https://github.com/pik-piam/mrindustry/blob/main/inst/extdata/MFA_version.txt) of `mrindustry`.
+4. Generate new input data for REMIND with this version of `mrindustry`, and set `cfg$inputRevision` in the REMIND configuration to its revision. Both are described in the REMIND tutorial [How to Update Input Data](https://github.com/remindmodel/remind/blob/develop/tutorials/06_Advanced_ChangeInputs.md#how-to-update-input-data).
+
 ## Documentation
 
 <!-- docs-skip-start -->
