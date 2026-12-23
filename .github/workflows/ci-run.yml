@@ -314,3 +314,6 @@ jobs:
             "commit docs/ and config/scenarios/README.md."
           exit 1
         fi
+
+    - name: Run model with mrindustry config
+      run: uv run remind_mfa --config default --config mrindustry --model all
