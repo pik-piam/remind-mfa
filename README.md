@@ -106,7 +106,7 @@ The model results of the preprint are published on [Zenodo](https://doi.org/10.5
 ## Documentation
 
 <!-- docs-skip-start -->
-The documentation is available at [remind-mfa.readthedocs.io](https://remind-mfa.readthedocs.io/).
+The latest documentation (based on the `main` branch) is available at [remind-mfa.readthedocs.io](https://remind-mfa.readthedocs.io/), while the [stable documentation](https://remind-mfa.readthedocs.io/stable/) describes the latest release.
 <!-- docs-skip-end -->
 
 ### Re-generate documentation
@@ -123,6 +123,9 @@ This also updates the list of scenario parameters at the end of `config/scenario
 If you use REMIND-MFA, please cite the following preprint:
 
 > Dürrwächter, J., Weiss, B., Schweiger, L., Hosak, M., Zhang, Q., Diez, T., Hoppe, J., Luderer, G., & Ueckerdt, F. (2026). *The material flow analysis model REMIND-MFA: Global demand scenarios and circular flows for plastics, steel, and cement.* Research Square preprint. [https://doi.org/10.21203/rs.3.rs-11566180/v1](https://doi.org/10.21203/rs.3.rs-11566180/v1)
+
+To refer to the code itself, cite the archived release on Zenodo, see [`CITATION.cff`](https://github.com/pik-piam/remind-mfa/blob/main/CITATION.cff).
+<!-- TODO: link the Zenodo concept DOI here once the first release is archived, e.g. [https://doi.org/10.5281/zenodo.XXXXXXX](https://doi.org/10.5281/zenodo.XXXXXXX). -->
 
 ## Questions / Problems
 

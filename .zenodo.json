@@ -1,0 +1,79 @@
+{
+  "title": "REMIND-MFA",
+  "upload_type": "software",
+  "description": "REMIND-MFA is a global, top-down, economy-wide, stock-driven, prospective material flow analysis (MFA) model for the basic materials plastics, steel, and cement. It derives regional demand scenarios for these materials from the gross domestic product (GDP) and population trajectories of the Shared Socioeconomic Pathways (SSPs), and computes the resulting flows along the life cycle: production, trade, use, end-of-life, and recycling. It is designed to provide material demands and flows for the integrated assessment model REMIND.",
+  "creators": [
+    {
+      "name": "Dürrwächter, Jakob",
+      "affiliation": "Potsdam Institute for Climate Impact Research",
+      "orcid": "0000-0001-8961-5340"
+    },
+    {
+      "name": "Weiss, Bennet",
+      "affiliation": "Potsdam Institute for Climate Impact Research",
+      "orcid": "0009-0009-9859-9683"
+    },
+    {
+      "name": "Schweiger, Leonie",
+      "affiliation": "Potsdam Institute for Climate Impact Research",
+      "orcid": "0009-0008-1259-7779"
+    },
+    {
+      "name": "Diez, Tobias",
+      "affiliation": "Potsdam Institute for Climate Impact Research",
+      "orcid": "0000-0002-1407-7696"
+    },
+    {
+      "name": "Zhang, Qianzhi",
+      "affiliation": "Tsinghua University",
+      "orcid": "0000-0001-5319-9859"
+    },
+    {
+      "name": "Hosak, Merlin Jo",
+      "affiliation": "Potsdam Institute for Climate Impact Research",
+      "orcid": "0009-0005-7965-1846"
+    },
+    {
+      "name": "Dacie, Sally"
+    }
+  ],
+  "license": "gpl-3.0-only",
+  "keywords": [
+    "Material flow analysis",
+    "Dynamic stock modelling",
+    "Material demand scenarios",
+    "Integrated assessment modelling",
+    "Industrial ecology",
+    "Basic materials",
+    "Steel",
+    "Cement",
+    "Plastics",
+    "REMIND"
+  ],
+  "related_identifiers": [
+    {
+      "scheme": "doi",
+      "identifier": "10.21203/rs.3.rs-11566180/v1",
+      "relation": "isDescribedBy",
+      "resource_type": "publication-preprint"
+    },
+    {
+      "scheme": "doi",
+      "identifier": "10.5281/zenodo.18019914",
+      "relation": "requires",
+      "resource_type": "dataset"
+    },
+    {
+      "scheme": "doi",
+      "identifier": "10.5281/zenodo.23804451",
+      "relation": "compiles",
+      "resource_type": "dataset"
+    },
+    {
+      "scheme": "url",
+      "identifier": "https://remind-mfa.readthedocs.io/",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-softwaredocumentation"
+    }
+  ]
+}
