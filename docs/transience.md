@@ -1,79 +1,17 @@
 # TRANSIENCE
 
-REMIND-MFA is applied in the [TRANSIENCE](https://www.transience.eu/) project. Project-specific extensions, such as the coupling with the ATLAS trade model, are developed in the [`transience` branch](https://github.com/pik-piam/remind-mfa/tree/transience) and documented in the [TRANSIENCE version of this documentation](https://remind-mfa.readthedocs.io/transience/).
+REMIND-MFA is applied in the [TRANSIENCE](https://www.transience.eu/) project. Project-specific extensions, such as the coupling with the ATLAS trade model, are developed in the [`transience` branch](https://github.com/pik-piam/remind-mfa/tree/transience).
 
 ## Context
 
-The REMIND-MFA is planned to be one module in a larger framework developed within the [TRANSIENCE](https://www.transience.eu/) (TRANSItioning towards an Efficient, carbon-Neutral Circular European industry) project. The integrated modelling framework MIC3 (Model for European Industry Circularity and Climate Change Mitigation) will explore decarbonisation pathways and circular economy strategies for the European industry.
+The REMIND-MFA represents one module in a larger framework developed within the [TRANSIENCE](https://www.transience.eu/) (TRANSItioning towards an Efficient, carbon-Neutral Circular European industry) project. The integrated modelling framework MIC3 (Model for European Industry Circularity and Climate Change Mitigation) will explore decarbonisation pathways and circular economy strategies for the European industry.
 As a global MFA module, the primary purpose of REMIND-MFA is to provide the international context essential for evaluating material production, trade, and demand flows — particularly relevant for materials such as steel and plastics, whose supply chains are heavily globalised and trade-intensive.
-Given the highly international nature of the basic material sectors, analysing their transformation cannot be effectively undertaken without a robust global perspective. Within the MIC3 framework, REMIND-MFA addresses this need by delivering a consistent representation of global material trade flows, including those across EU borders.
-
-## Integration into MIC3
-
-The model interconnections within MIC3 are shown in [](#fig-mic3). These relationships are described in detail in [D3.3 and D3.4 of the project](https://www.transience.eu/publications/deliverables).
-The trade flows of REMIND-MFA are delivered especially to the [EU-MFA](https://transience-eu-mfa.readthedocs.io/) module. REMIND-MFA material flows within Europe are harmonised with those delivered by the EU-MFA module. This enables MIC3 to anchor its European scenarios within a broader international system, accounting for interregional dynamics and trade-related impacts on competitiveness, imports, and exports.
-
-Figure: Planned interfaces in the MIC3 baseline workflow. { #fig-mic3 }
-
-![MIC3](img/MIC3.png)
-
-### Inputs from other modules
-
-| Parameter                                   | Source   | Description                                                                                                   |
-|---------------------------------------------|----------|---------------------------------------------------------------------------------------------------------------|
-| Trade flows                                 | OPEN-GEM | For harmonization of EU trade flows of manufactured products and steel scrap, via the relative change of OPEN-GEM trade ratios (see below) |
-| EU material demands and EoL flows           | EU-MFA   | For harmonization of flows within the EUR region between EU-MFA and EU region in REMIND-MFA                                         |
-| Production costs                            | FORECAST-Sites | For informing supply cost curves in the price-sensitive Armington trade model ATLAS coupled to REMIND-MFA                |
-
-### Outputs to other modules
-
-| Parameter                                   | Sink     | Description                                                                                                   |
-|---------------------------------------------|----------|---------------------------------------------------------------------------------------------------------------|
-| Trade flows                                 | EU-MFA   |   |
-| Trade flows                                 | OPEN-GEM | For harmonization of trade flows between OPEN-GEM and REMIND-MFA |
-
-## Alignment of EU trade with OPEN-GEM
-
-OPEN-GEM reports sectoral trade in monetary terms (b$ 2017). Since the sectors do not match the
-REMIND-MFA goods 1:1 and the material intensity of the economic value can change, the monetary
-flows are not translated into tonnes. Instead, the EU (`EUR`) trade ratios of REMIND-MFA follow the
-relative change of the OPEN-GEM trade ratios from a base year (`transience.open_gem_base_year`,
-default 2025) on (`OpenGemTradeAligner`):
-
-| Model    | Market                  | Ratio (MFA)               | Ratio (OPEN-GEM, EU27)                |
-|----------|-------------------------|---------------------------|---------------------------------------|
-| steel    | `manufactured_products` | imports, exports / demand | `IMPORTS`, `EXPORTS` / `DEMAND`, per end use |
-| steel    | `scrap`                 | imports, exports / collected scrap | `IMPORTS`, `EXPORTS` / `PROD` of IND19 |
-| plastics | `manufactured_products` | imports, exports / demand | `IMPORTS`, `EXPORTS` / `DEMAND`, per end use |
-
-The trade in the base year comes from the usual trade extrapolation, and the other regions absorb
-the change of the EU trade, so global trade stays balanced. The OPEN-GEM sectors are assigned to
-the REMIND-MFA goods by `sector_mapping_OPEN_GEM.xlsx`. Plastics waste trade is a scenario
-parameter and is not aligned. The physical limits of steel scrap use are applied after the
-alignment and may still change the EU scrap trade.
-
-The OPEN-GEM scenarios match the TRANSIENCE (EU-MFA) scenarios, so `transience.transience_scenario`
-selects both. To run with the alignment:
-
-1. Convert the OPEN-GEM report to `.cs4r` files next to the EU-MFA files of each scenario, in
-   `data_in/legacy/transience/<transience_scenario>/`:
-
-    ```bash
-    uv run python scripts/map_OPEN-GEM_trade.py
-    ```
-
-    `SCENARIOS` in the script assigns each TRANSIENCE scenario its OPEN-GEM scenario, i.e. the sheet
-    `SECTOR_<OPEN-GEM scenario>` of the report. Add new scenarios there. A different report file
-    can be passed with `--report`.
-2. Set `open_gem_alignment = true` in the `[<model>.transience]` section of the config. The run
-   folder name gets the suffix `_OPEN-GEM`.
+Given the highly international nature of the basic material sectors, analysing their transformation cannot be effectively undertaken without a robust global perspective. Within the MIC3 framework, REMIND-MFA addresses this need by delivering a consistent representation of global material trade flows, including those across EU borders. This enables MIC3 to anchor its European scenarios within a broader international system, accounting for interregional dynamics and trade-related impacts on competitiveness, imports, and exports.
 
 ## Coupling with the ATLAS trade model
 
-Trade is normally extrapolated from historic trade (`TradeExtrapolator`). Alternatively, it can be
-calculated by the ATLAS trade model, which needs the material demand of REMIND-MFA as input.
-See the [ATLAS trade model](atlas/trade/index.md) and [ATLAS data pipeline](atlas/pipeline/index.md)
-documentation for details.
+Trade is normally extrapolated from historic trade (`TradeExtrapolator`). Alternatively, it can be calculated by the ATLAS trade model, a price-sensitive Armington trade model  that models bilateral trade flows driven by projected regional demands from REMIND-MFA, preference shares calibrated to historic trade patterns, and supply cost curves for the raw material production.
+See the [ATLAS trade model](atlas/trade/index.md) and [ATLAS data pipeline](atlas/pipeline/index.md) documentation for details.
 
 Make sure you have `pixi` installed (e.g., `curl -fsSL https://pixi.sh/install.sh | sh`).
 
@@ -144,7 +82,85 @@ A few more details on the coupling:
 By default, only the primary market of each material is read from data. Other markets (e.g. steel
 scrap or indirect trade) can be added with `trade.data_markets`.
 
-## Steel supply cost curves from FORECAST-Sites
+## Integration into MIC3
+
+The model interconnections within MIC3 are shown in [](#fig-mic3). These relationships are described in detail in [D7.3 of the project](https://www.transience.eu/publications/deliverables).
+
+Figure: Information flows and interfaces within the MIC3 framework. { #fig-mic3 }
+
+![MIC3](img/MIC3.png)
+
+REMIND-MFA has interfaces with three other MIC3 modules:
+
+- **EU-MFA**: EU-MFA provides the EU material demand and end-of-life (EoL) flows; REMIND-MFA returns the EU trade flows computed from them.
+- **OPEN-GEM**: both models represent trade of raw materials, of scrap, and of manufactured products. Each model takes the trade dynamics from the other where it represents them better (see below). Since REMIND-MFA models physical flows and OPEN-GEM monetary flows, the exchange with OPEN-GEM uses shares and growth rates, not absolute values.
+- **FORECAST-Sites**: the European production costs shift the supply cost curves of the ATLAS trade model.
+
+### Inputs from other modules
+
+| Parameter                                   | Source   | Description                                                                                                   |
+|---------------------------------------------|----------|---------------------------------------------------------------------------------------------------------------|
+| Trade flows                                 | OPEN-GEM | For harmonization of EU trade flows of manufactured products and steel scrap, via the relative change of OPEN-GEM trade ratios (see below) |
+| EU material demands and EoL flows           | EU-MFA   | For harmonization of flows within the EUR region between EU-MFA and EU region in REMIND-MFA                                         |
+| Production costs                            | FORECAST-Sites | For informing supply cost curves in the price-sensitive Armington trade model ATLAS coupled to REMIND-MFA                |
+
+#### Harmonisation of EU flows with EU-MFA
+
+EU-MFA models the EU at higher sectoral detail and is therefore better suited for circular economy strategies. REMIND-MFA places the EU flows in the global, mass-balanced trade system. REMIND-MFA therefore takes the EU demand and EoL flows from EU-MFA:
+
+| Variable            | IAMC variable (preliminary)                                     | Unit | Description |
+|---------------------|-----------------------------------------------------------------|------|-------------|
+| Demand              | `Demand|{Material}|{Sector}|{Product/Polymer}`               | kt   | Material demand in manufactured products (apparent consumption), by sector and polymer (plastics) or product (steel) |
+| Stock outflow       | `Stock outflow|{Material}|{Sector}|{Product/Polymer}`        | kt   | EoL material leaving the use stock, by sector and polymer (plastics) or product (steel) |
+| Collected EoL       | `Collected EoL material|{Material}|{Sector}|{Product/Polymer}` | kt | Collected EoL material, by sector and polymer (plastics) or product (steel) |
+| Sorted EoL          | `Sorted EoL material|{Material}|{Sector}|{Waste Category/Polymer}` | kt | Sorted EoL material, by polymer (plastics) or waste category (steel) |
+| Recycled EoL        | `Recycled material|{Material}|{Sector}|{Polymer}`            | kt   | Recycled EoL material, by sector and polymer (plastics only) |
+
+`scripts/map_EU-MFA_flows.py` maps each EU-MFA flow to the dimensions of REMIND-MFA with a
+correspondence table and writes `.cs4r` files to `data_in/legacy/transience/<transience_scenario>/`:
+
+- Plastics: the EU-MFA polymers are assigned to the REMIND-MFA polymers (e.g. ABS, SAN, PMMA, PA and PC to `Other thermoplastics`; PS-E to `PS`), and the EU-MFA end-use sectors to the REMIND-MFA sectors (e.g. Agriculture to `Others`, household and commercial packaging to `Packaging`).
+- Steel: the EU-MFA end-use sectors are aggregated to the REMIND-MFA goods (Automotive and Other Transport to `Transport`; Mechanical Engineering to `Machinery`; Metalware, Domestic appliances and Miscellaneous to `Products`).
+- Regions: EU-MFA delivers steel for EU27+1, which equals `EUR`, but plastics for EU27+3. `EUR` is a subset of EU27+3 (without CHE and NOR), so the plastics flows are scaled by a single population-weighted factor per year.
+
+With `transience_run = true` in the `[<model>.transience]` section of the config, REMIND-MFA uses these flows for `EUR`:
+
+- The EU in-use stock is not projected with the GDP-based stock regression of the other regions. It is a flow-driven stock whose inflow is the EU-MFA demand and whose outflow is the EU-MFA stock outflow.
+- The EoL parameters of `EUR` (collection rate, sorting rates, recycling yields) are computed as ratios of the EU-MFA flows, e.g. collection rate = collected EoL / stock outflow. REMIND-MFA so reproduces the EoL behaviour of EU-MFA at its own resolution.
+
+The EU trade flows are then computed endogenously and returned to EU-MFA (see
+[Outputs to other modules](#outputs-to-other-modules)).
+
+#### Alignment of EU trade with OPEN-GEM
+
+REMIND-MFA models trade with methods of different detail. Raw material trade of steel and plastics can be computed by ATLAS, a price-sensitive Armington trade model that models bilateral trade flows driven by projected regional demands, preference shares calibrated to historic trade patterns, and supply cost curves for the raw material production. Here, OPEN-GEM takes the dynamics from REMIND-MFA (see [Outputs to other modules](#outputs-to-other-modules)).
+Trade of materials in manufactured products and of scrap, however, is extrapolated from historic trade, keeping the trade patterns constant. Here, OPEN-GEM better reflects changes of the trade patterns with the economic development of the end-use sectors, so REMIND-MFA takes the dynamics of these flows from OPEN-GEM, as described in the following.
+
+OPEN-GEM reports sectoral trade in monetary terms (b$ 2017). Since the sectors do not match the REMIND-MFA goods 1:1 and the material intensity of the economic value can change, the monetary flows are not translated into tonnes. Instead, the EU (`EUR`) trade ratios of REMIND-MFA follow the relative change of the OPEN-GEM trade ratios from a base year (`transience.open_gem_base_year`, default 2025) on (`OpenGemTradeAligner`):
+
+| Model    | Market                  | Ratio (MFA)               | Ratio (OPEN-GEM, EU27)                |
+|----------|-------------------------|---------------------------|---------------------------------------|
+| steel    | `manufactured_products` | imports, exports / demand | `IMPORTS`, `EXPORTS` / `DEMAND`, per end use |
+| steel    | `scrap`                 | imports, exports / collected scrap | `IMPORTS`, `EXPORTS` / `PROD` of IND19 |
+| plastics | `manufactured_products` | imports, exports / demand | `IMPORTS`, `EXPORTS` / `DEMAND`, per end use |
+
+The trade in the base year comes from the usual trade extrapolation, and the other regions absorb the change of the EU trade, so global trade stays balanced. The OPEN-GEM sectors are assigned to the REMIND-MFA goods by `sector_mapping_OPEN_GEM.xlsx`. 
+
+To run with the alignment:
+
+1. Convert the OPEN-GEM report to `.cs4r` files next to the EU-MFA files of each scenario, in `data_in/legacy/transience/<transience_scenario>/`:
+
+    ```bash
+    uv run python scripts/map_OPEN-GEM_trade.py
+    ```
+
+    `SCENARIOS` in the script assigns each TRANSIENCE scenario its OPEN-GEM scenario, i.e. the sheet
+    `SECTOR_<OPEN-GEM scenario>` of the report. Add new scenarios there. A different report file
+    can be passed with `--report`.
+    
+2. Set `open_gem_alignment = true` in the `[<model>.transience]` section of the config. The run folder name gets the suffix `_OPEN-GEM`.
+
+#### Steel supply cost curves from FORECAST-Sites
 
 ATLAS describes the steel supply of each region by supply cost curves, which are fitted to the
 plant-level costs of Steel-IQ. For the European steel supply, these curves can be shifted by the
@@ -206,7 +222,7 @@ The settings are in the `mic3:` section of `ATLAS_Trade_data_pipeline/config.yam
 scenario labels, anchor year, regions, tracks). With `enabled: false`, the pipeline runs without
 the FORECAST-Sites files and builds no `mic3_*` tracks.
 
-### Selecting the FORECAST-Sites scenario in the coupling
+##### Selecting the FORECAST-Sites scenario in the coupling
 
 The supply curve scenario is set with `--grey-supply-source` of `couple` or `future`:
 
@@ -235,3 +251,10 @@ an option of `atlas.py`; it can be selected with `--grey-supply-source steel_iq-
 of `ATLAS-Trade/run/run_future_scenarios.py`. `copy-trade` reads the latest ATLAS output of the
 variant, which does not depend on the grey-supply source, so run `copy-trade` directly after
 `future` of the wanted source.
+
+### Outputs to other modules
+
+| Parameter                                   | Sink     | Description                                                                                                   |
+|---------------------------------------------|----------|---------------------------------------------------------------------------------------------------------------|
+| Trade flows       | EU-MFA   | EU imports and exports of raw materials and of manufactured products, computed from the EU-MFA demand |
+| Material flows    | OPEN-GEM | Production, own use, trade and end-use demand for `EUR` and `ROW`, for the alignment of the material input coefficients and trade parameters of OPEN-GEM |
