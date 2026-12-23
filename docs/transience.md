@@ -10,7 +10,7 @@ Given the highly international nature of the basic material sectors, analysing t
 
 ## Coupling with the ATLAS trade model
 
-Trade is normally extrapolated from historic trade (`TradeExtrapolator`). Alternatively, it can be calculated by the ATLAS trade model, a price-sensitive Armington trade model  that models bilateral trade flows driven by projected regional demands from REMIND-MFA, preference shares calibrated to historic trade patterns, and supply cost curves for the raw material production.
+By default, trade is extrapolated from historical trade (`TradeExtrapolator`). Alternatively, it can be calculated by the ATLAS trade model, a price-sensitive Armington trade model that represents bilateral trade flows driven by projected regional demands from REMIND-MFA, preference shares calibrated to historical trade patterns, and supply cost curves for the raw material production.
 See the [ATLAS trade model](atlas/trade/index.md) and [ATLAS data pipeline](atlas/pipeline/index.md) documentation for details.
 
 Make sure you have `pixi` installed (e.g., `curl -fsSL https://pixi.sh/install.sh | sh`).
@@ -34,16 +34,20 @@ Each stage can also be retried or run independently:
 # Run the first MFA stage, for both models
 uv run atlas.py run-mfa --model steel --stage one
 uv run atlas.py run-mfa --model plastics --stage one
+
 # Copy the generated demand trajectories of both models to the ATLAS data pipeline
 uv run atlas.py copy-demands --model steel
 uv run atlas.py copy-demands --model plastics
+
 # Run the ATLAS data pipeline to generate trade flows
 uv run atlas.py preprocess
 uv run atlas.py calibrate
 uv run atlas.py validate
 uv run atlas.py future
+
 # Copy the generated trade flows back to REMIND-MFA
 uv run atlas.py copy-trade
+
 # Run the second MFA stage with the new trade flows
 uv run atlas.py run-mfa --model steel --stage two
 ```
@@ -69,13 +73,13 @@ A few more details on the coupling:
 
     ATLAS trades primary plastics as a single good, so it only gives the total imports and exports
     of each region. These are split into polymers with the polymer shares of the region in the
-    latest historic year, and then adjusted by a RAS (iterative proportional fitting): the region
+    latest historical year, and then adjusted by a RAS (iterative proportional fitting): the region
     totals of ATLAS are kept, and global imports and exports of each polymer are made equal. The
     notebook `notebooks/plastics_trade_ras.py` shows the trade before and after this adjustment.
 
 3. `uv run remind-mfa --config default --config atlas_run2 --model steel` reads those files
-   instead of extrapolating trade (`trade.source = "data"`). Historic years still use the trade of
-   the historic MFA, so only future years come from ATLAS. By default, ATLAS projects in 5-year
+   instead of extrapolating trade (`trade.source = "data"`). Historical years still use the trade of
+   the historical MFA, so only future years come from ATLAS. By default, ATLAS projects in 5-year
    steps. Other future years are later interpolated linearly. Global imports and exports of the data are balanced
    (`trade.balance`).
 
@@ -106,7 +110,7 @@ REMIND-MFA has interfaces with three other MIC3 modules:
 
 #### Harmonisation of EU flows with EU-MFA
 
-EU-MFA models the EU at higher sectoral detail and is therefore better suited for circular economy strategies. REMIND-MFA places the EU flows in the global, mass-balanced trade system. REMIND-MFA therefore takes the EU demand and EoL flows from EU-MFA:
+EU-MFA models the EU at higher sectoral detail and is therefore better suited to represent circular economy strategies. REMIND-MFA embeds the EU flows into the global, mass-balanced trade system. REMIND-MFA therefore takes the EU demand and EoL flows from EU-MFA:
 
 | Variable            | IAMC variable (preliminary)                                     | Unit | Description |
 |---------------------|-----------------------------------------------------------------|------|-------------|
@@ -125,7 +129,7 @@ correspondence table and writes `.cs4r` files to `data_in/legacy/transience/<tra
 
 With `transience_run = true` in the `[<model>.transience]` section of the config, REMIND-MFA uses these flows for `EUR`:
 
-- The EU in-use stock is not projected with the GDP-based stock regression of the other regions. It is a flow-driven stock whose inflow is the EU-MFA demand and whose outflow is the EU-MFA stock outflow.
+- The EU in-use stock is not projected with the GDP-based stock regression of the other regions. Instead, it is a flow-driven stock whose inflow is the EU-MFA demand and whose outflow is the EU-MFA stock outflow.
 - The EoL parameters of `EUR` (collection rate, sorting rates, recycling yields) are computed as ratios of the EU-MFA flows, e.g. collection rate = collected EoL / stock outflow. REMIND-MFA so reproduces the EoL behaviour of EU-MFA at its own resolution.
 
 The EU trade flows are then computed endogenously and returned to EU-MFA (see
@@ -133,8 +137,8 @@ The EU trade flows are then computed endogenously and returned to EU-MFA (see
 
 #### Alignment of EU trade with OPEN-GEM
 
-REMIND-MFA models trade with methods of different detail. Raw material trade of steel and plastics can be computed by ATLAS, a price-sensitive Armington trade model that models bilateral trade flows driven by projected regional demands, preference shares calibrated to historic trade patterns, and supply cost curves for the raw material production. Here, OPEN-GEM takes the dynamics from REMIND-MFA (see [Outputs to other modules](#outputs-to-other-modules)).
-Trade of materials in manufactured products and of scrap, however, is extrapolated from historic trade, keeping the trade patterns constant. Here, OPEN-GEM better reflects changes of the trade patterns with the economic development of the end-use sectors, so REMIND-MFA takes the dynamics of these flows from OPEN-GEM, as described in the following.
+REMIND-MFA models trade with methods of different detail. Raw material trade of steel and plastics can be computed by ATLAS, a price-sensitive Armington trade model that models bilateral trade flows driven by projected regional demands, preference shares calibrated to historical trade patterns, and supply cost curves for the raw material production. Here, OPEN-GEM takes the dynamics from REMIND-MFA (see [Outputs to other modules](#outputs-to-other-modules)).
+Trade of materials in manufactured products and of scrap, however, is extrapolated from historical trade, keeping the trade patterns constant. Here, OPEN-GEM better reflects changes of the trade patterns with the economic development of the end-use sectors, so REMIND-MFA takes the dynamics of these flows from OPEN-GEM, as described in the following.
 
 OPEN-GEM reports sectoral trade in monetary terms (b$ 2017). Since the sectors do not match the REMIND-MFA goods 1:1 and the material intensity of the economic value can change, the monetary flows are not translated into tonnes. Instead, the EU (`EUR`) trade ratios of REMIND-MFA follow the relative change of the OPEN-GEM trade ratios from a base year (`transience.open_gem_base_year`, default 2025) on (`OpenGemTradeAligner`):
 
@@ -163,7 +167,7 @@ To run with the alignment:
 #### Steel supply cost curves from FORECAST-Sites
 
 ATLAS describes the steel supply of each region by supply cost curves, which are fitted to the
-plant-level costs of Steel-IQ. For the European steel supply, these curves can be shifted by the
+plant-level costs of [Steel-IQ](atlas/pipeline/workflow.md#stage-a_11-steel-iq-supply-curves). For the European steel supply, these curves can be shifted by the
 production costs of the FORECAST-Sites industry model. So far, this is only implemented for steel,
 but will be extended to plastics soon.
 
