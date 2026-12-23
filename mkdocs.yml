@@ -15,6 +15,7 @@ nav:
   - Applications:
       - TRANSIENCE: transience.md
       - REMIND: remind.md
+      - Running the ATLAS coupling: atlas_setup.md
 theme: readthedocs
 plugins:
   - search
