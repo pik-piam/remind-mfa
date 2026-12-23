@@ -72,6 +72,17 @@ a configuration file; see the
 
 You can also simply run `remind_mfa` without arguments, in which case you will be prompted to select a configuration and a material.
 
+By default, each model runs the scenario given by `model_switches.scenario` of the configuration.
+Use `--scenario` to run another scenario instead. Repeat it to run several scenarios, or pass `all`
+to run every scenario that has a parent in `config/scenarios/inheritance.csv`:
+
+```shell
+uv run remind_mfa --config default --model steel --scenario SSP1 --scenario SSP2 --bundle-export
+```
+
+`--bundle-export` groups the exports of all runs in one `<prefix>_batch` folder, and
+`--no-bundle-export` keeps one folder per run.
+
 ## Input data
 
 A subset of the input data is published on [Zenodo](https://doi.org/10.5281/zenodo.18019915). Some data sources are proprietary and cannot be shared, so **the full input data is currently only available to users with access to the PIK cluster**.

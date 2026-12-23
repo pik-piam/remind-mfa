@@ -4,24 +4,29 @@ One configuration layer may contain an array of `[[batch_matrix]]` tables. Each 
 configuration keys, in the merged structure without `base`/model sections, to lists of values,
 and defines the Cartesian product of these values as runs. The key `model` selects the
 models. Without matrices, a batch consists of one run per selected model.
+
+Scenarios selected for the whole batch, e.g. on the command line, replace those of the
+configuration and the matrices.
 """
 
 import itertools
 import logging
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from remind_mfa.common.config_loader import MATRIX_SECTION, ConfigStack
 from remind_mfa.common.helpers import ModelNames, init_model
+from remind_mfa.common.scenarios import ALL_SCENARIOS, list_runnable_scenarios
 
 type ConfigPath = tuple[str, ...]
 """Path of keys to a value in the merged configuration, e.g. ("model_switches", "scenario")."""
 
 MODEL_PATH: ConfigPath = ("model",)
+SCENARIO_PATH: ConfigPath = ("model_switches", "scenario")
 NAMED_PATHS: frozenset[ConfigPath] = frozenset(
-    {MODEL_PATH, ("model_switches", "scenario"), ("input", "region_mapping")}
+    {MODEL_PATH, SCENARIO_PATH, ("input", "region_mapping")}
 )
 """Paths whose values are already part of the run folder name."""
 
@@ -92,6 +97,10 @@ class BatchMatrix:
         """Models given in the matrix, or None if the matrix does not define `model`."""
         return self.values.get(MODEL_PATH)
 
+    def with_scenarios(self, scenarios: list[str]) -> "BatchMatrix":
+        """Copy of the matrix that runs the given scenarios instead of its own."""
+        return replace(self, values={**self.values, SCENARIO_PATH: scenarios})
+
     def combinations(
         self, models: list[ModelNames] | None
     ) -> Iterator[tuple[ModelNames, dict[ConfigPath, Any]]]:
@@ -124,7 +133,7 @@ class BatchRun:
     config: dict
     """Merged and validated configuration of the run."""
     matrix_values: dict[ConfigPath, Any]
-    """Values set by the matrix (empty for runs without matrices)."""
+    """Values set by the matrix or the scenario selection (empty if there is neither)."""
 
     @property
     def description(self) -> str:
@@ -161,36 +170,65 @@ class Batch:
         return any(MODEL_PATH[0] not in matrix for matrix in matrices)
 
     @classmethod
-    def from_stack(cls, stack: ConfigStack, models: list[ModelNames] | None) -> "Batch":
+    def from_stack(
+        cls,
+        stack: ConfigStack,
+        models: list[ModelNames] | None,
+        scenarios: list[str] | None = None,
+        overrides: dict | None = None,
+    ) -> "Batch":
         """Create and validate all runs of a configuration stack.
 
         Args:
             stack: Configuration layers, at most one of which contains matrices.
             models: Selected models (see `BatchMatrix.combinations`). Required if the stack does
                 not contain matrices. None means no restriction.
+            scenarios: Scenarios to run instead of those of the layers and the matrices.
+                `ALL_SCENARIOS` selects every runnable scenario of the `input.scenarios_path` in
+                the base sections. None means the configured scenarios.
+            overrides: Values in the structure of the final configuration, e.g. from command-line
+                options, that take precedence over the layers and the matrices in every run.
         """
+        overrides = overrides or {}
+        if scenarios is not None:
+            scenarios = _expand_scenarios(scenarios, stack)
         raw_matrices = stack.batch_matrices
         if raw_matrices is None:
             if models is None:
                 raise ValueError("Select models with --model.")
-            return cls([BatchRun(model, stack.resolve(model), {}) for model in models])
+            scenario_values: list[dict[ConfigPath, Any]] = (
+                [{}] if scenarios is None else [{SCENARIO_PATH: scenario} for scenario in scenarios]
+            )
+            return cls(
+                [
+                    BatchRun(model, stack.resolve(model, _nested_dict(values), overrides), values)
+                    for model in models
+                    for values in scenario_values
+                ]
+            )
 
         matrices = [
             BatchMatrix.from_dict(matrix, name=f"{MATRIX_SECTION}[{index}]")
             for index, matrix in enumerate(raw_matrices)
         ]
+        if scenarios is not None:
+            matrices = [matrix.with_scenarios(scenarios) for matrix in matrices]
         combinations = [
             (model, values) for matrix in matrices for model, values in matrix.combinations(models)
         ]
         if not combinations:
             raise ValueError("The selected models do not leave any run of the batch.")
         # first pass: effective configurations, from which the varied values are determined
-        configs = [stack.resolve(model, _nested_dict(values)) for model, values in combinations]
+        configs = [
+            stack.resolve(model, _nested_dict(values), overrides) for model, values in combinations
+        ]
         suffixes = _folder_suffixes([values for _, values in combinations], configs)
         # second pass: bundle the export and name the run folders
         runs = [
             BatchRun(
-                model, stack.resolve(model, _nested_dict(values), _batch_export(suffix)), values
+                model,
+                stack.resolve(model, _nested_dict(values), _batch_export(suffix), overrides),
+                values,
             )
             for (model, values), suffix in zip(combinations, suffixes)
         ]
@@ -220,6 +258,17 @@ class Batch:
             logging.info("Export completed.")
             model.visualize()
             logging.info("Visualization completed.")
+
+
+def _expand_scenarios(scenarios: list[str], stack: ConfigStack) -> list[str]:
+    """Replace `ALL_SCENARIOS` by all runnable scenarios, and remove duplicates."""
+    expanded: list[str] = []
+    for scenario in scenarios:
+        if scenario == ALL_SCENARIOS:
+            expanded += list_runnable_scenarios(stack.resolve(None)["input"]["scenarios_path"])
+        else:
+            expanded.append(scenario)
+    return list(dict.fromkeys(expanded))
 
 
 def _batch_export(run_suffix: str | None) -> dict:

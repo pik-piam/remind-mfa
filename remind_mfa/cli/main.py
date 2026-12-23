@@ -12,6 +12,7 @@ from remind_mfa.cli.helpers import (
 from remind_mfa.common.batch import Batch
 from remind_mfa.common.config_loader import ConfigStack
 from remind_mfa.common.helpers import ModelNames
+from remind_mfa.common.scenarios import ALL_SCENARIOS
 
 app = typer.Typer()
 
@@ -38,6 +39,29 @@ def main(
             ),
         ),
     ] = None,
+    scenarios: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--scenario",
+            help=(
+                "Scenario to run (file name without .csv in config/scenarios/), or "
+                f"{ALL_SCENARIOS} for every scenario that has a parent in inheritance.csv. "
+                "Repeat to run several scenarios. Overrides model_switches.scenario of the "
+                "configuration, including [[batch_matrix]] tables."
+            ),
+        ),
+    ] = None,
+    bundle_export: Annotated[
+        bool | None,
+        typer.Option(
+            "--bundle-export/--no-bundle-export",
+            help=(
+                "Group the exports of all runs in one <export.path>/<prefix>_batch folder. "
+                "Overrides export.bundle_export of the configuration, including the bundling of "
+                "[[batch_matrix]] runs."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Run REMIND-MFA with one or more layered configurations."""
     load_dotenv()
@@ -56,5 +80,8 @@ def main(
     if model_selection is not None:
         models = list(ModelNames) if model_selection == "all" else [model_selection]
 
-    batch = Batch.from_stack(stack, models)
+    overrides: dict = {}
+    if bundle_export is not None:
+        overrides["export"] = {"bundle_export": bundle_export}
+    batch = Batch.from_stack(stack, models, scenarios, overrides)
     batch.run()

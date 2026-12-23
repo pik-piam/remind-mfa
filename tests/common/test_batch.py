@@ -6,6 +6,7 @@ import pytest
 from remind_mfa.common.batch import Batch, BatchMatrix
 from remind_mfa.common.config_loader import CONFIG_DIR, ConfigStack, load_config
 from remind_mfa.common.helpers import ModelNames
+from remind_mfa.common.scenarios import ALL_SCENARIOS, list_runnable_scenarios
 
 
 @pytest.fixture
@@ -231,3 +232,89 @@ def test_matrix_from_dict_flattens_nested_tables():
 
     assert matrix.models == [ModelNames.STEEL]
     assert matrix.values[("visualization", "sankey", "do_visualize")] == [True, False]
+
+
+SSP_SCENARIOS = ["SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
+
+
+def summarize(batch: Batch) -> list[tuple[str, str]]:
+    """(model, scenario) of every run of a batch."""
+    return [(run.model.value, run.config["model_switches"]["scenario"]) for run in batch.runs]
+
+
+def test_selected_scenarios_run_in_order_for_every_model():
+    batch = Batch.from_stack(
+        ConfigStack.load(["default"]),
+        [ModelNames.STEEL, ModelNames.PLASTICS],
+        scenarios=["SSP2", "SSP1", "SSP2"],
+    )
+
+    assert summarize(batch) == [
+        ("steel", "SSP2"),
+        ("steel", "SSP1"),
+        ("plastics", "SSP2"),
+        ("plastics", "SSP1"),
+    ]
+    assert all(not run.config["export"]["bundle_export"] for run in batch.runs)
+
+
+def test_all_selects_every_runnable_scenario():
+    runnable_scenarios = list_runnable_scenarios(CONFIG_DIR / "scenarios")
+    assert len(runnable_scenarios) > 1
+
+    batch = Batch.from_stack(
+        ConfigStack.load(["default"]), [ModelNames.STEEL], scenarios=[ALL_SCENARIOS]
+    )
+
+    assert summarize(batch) == [("steel", scenario) for scenario in runnable_scenarios]
+
+
+def test_selected_scenarios_override_model_sections(config_dir):
+    stack = stack_with(config_dir, '[steel.model_switches]\nscenario = "SSP3"')
+
+    batch = Batch.from_stack(stack, [ModelNames.STEEL], scenarios=["SSP4"])
+
+    assert summarize(batch) == [("steel", "SSP4")]
+
+
+def test_selected_scenarios_replace_those_of_matrices(config_dir):
+    stack = stack_with(
+        config_dir,
+        """
+[[batch_matrix]]
+model = ["steel"]
+model_switches.scenario = ["SSP1", "SSP2", "SSP3"]
+
+[[batch_matrix]]
+model = ["cement"]
+""",
+    )
+
+    batch = Batch.from_stack(stack, None, scenarios=["SSP4", "SSP5"])
+
+    assert summarize(batch) == [
+        ("steel", "SSP4"),
+        ("steel", "SSP5"),
+        ("cement", "SSP4"),
+        ("cement", "SSP5"),
+    ]
+
+
+@pytest.mark.parametrize("content", ["", '[[batch_matrix]]\nmodel = ["steel"]'])
+@pytest.mark.parametrize("bundle_export", [True, False])
+def test_overrides_win_over_layers_and_matrices(config_dir, content, bundle_export):
+    batch = Batch.from_stack(
+        stack_with(config_dir, content),
+        [ModelNames.STEEL],
+        overrides={"export": {"bundle_export": bundle_export}},
+    )
+
+    assert [run.config["export"]["bundle_export"] for run in batch.runs] == [bundle_export]
+
+
+def test_mrindustry_config_runs_bundled_ssp_scenarios():
+    batch = Batch.from_stack(ConfigStack.load(["default", "mrindustry"]), [ModelNames.STEEL])
+
+    assert summarize(batch) == [("steel", scenario) for scenario in SSP_SCENARIOS]
+    assert all(run.config["export"]["bundle_export"] for run in batch.runs)
+    assert all(run.config["export"]["run_suffix"] is None for run in batch.runs)
