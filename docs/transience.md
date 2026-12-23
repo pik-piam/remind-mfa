@@ -132,7 +132,7 @@ plant-level costs of [Steel-IQ](atlas/pipeline/workflow.md#stage-a_11-steel-iq-s
 production costs of the FORECAST-Sites industry model. So far, this is only implemented for steel,
 but will be extended to plastics soon.
 
-FORECAST-Sites reports, per European country and scenario (`1` = baseline, `2` = policy):
+FORECAST-Sites reports, per European country and scenario:
 
 - the production cost (EUR/t) of `Raw steel` (BF-BOF, DRI-NG-EAF and their CCS variants) and of
   `Secondary steel` (scrap-based EAF),
@@ -198,11 +198,6 @@ The supply curve scenario is set with `--grey-supply-source` of `couple` or `fut
 | `steel_iq`               | Steel-IQ curves without shift                    |
 
 See [Running the ATLAS coupling](atlas_setup.md#selecting-the-supply-curve-scenario) for examples.
-
-`couple` uses `--share-mode single-fossil` by default and adds the grey-supply source to the run
-folder name of both MFA stages. `copy-trade` reads the latest ATLAS output of the
-variant, which does not depend on the grey-supply source, so run `copy-trade` directly after
-`future` of the wanted source.
 
 ### Outputs to other modules
 

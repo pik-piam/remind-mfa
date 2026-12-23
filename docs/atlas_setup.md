@@ -5,9 +5,9 @@
 - [uv](https://docs.astral.sh/uv/) and [pixi](https://pixi.sh)
 - A GAMS license
 - Data:
-  - the REMIND-MFA input archive `rev<version>_h12_<hash>_mfa.tgz`
-  - the archive of the REMIND-MFA legacy data
-  - the ATLAS raw-data folder
+    - the REMIND-MFA input archive `rev<version>_h12_<hash>_mfa.tgz`
+    - the archive of the REMIND-MFA legacy data
+    - the ATLAS raw-data folder
 
 ## Setup
 
@@ -38,7 +38,7 @@ uv run atlas.py couple --model plastics
 ```
 
 `couple` runs MFA with `default,atlas_run1`, copies demand to the data pipeline, runs the ATLAS data pipeline, calibration, validation, and the ATLAS future model, transfers the resulting trade, then runs MFA
-with `default,atlas_run2`. Results are written to `data_out/`. The method is described in [TRANSIENCE](transience.md#coupling-with-the-atlas-trade-model).
+with `default,atlas_run2`. Results are written to `data_out/`. The method is described in [Coupling with the ATLAS-Trade model](transience.md#coupling-with-the-atlas-trade-model).
 
 The ATLAS data pipeline builds the inputs of steel and plastics together, so it always needs the
 current MFA exports of both models. `couple` therefore runs the first MFA stage and copies the
@@ -73,7 +73,7 @@ uv run atlas.py run-mfa --model steel --stage two
 ### Selecting the supply curve scenario
 
 The steel supply curves can be shifted by the production costs of FORECAST-Sites (see
-[TRANSIENCE](transience.md#selecting-the-forecast-sites-scenario-in-the-coupling) for the options).
+[Steel supply cost curves from FORECAST-Sites](transience.md#selecting-the-forecast-sites-scenario-in-the-coupling) for the options).
 The scenario is set with `--grey-supply-source`, for example:
 
 ```bash
