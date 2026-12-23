@@ -30,12 +30,62 @@ ATLAS_RAW_DATA=/path/to/ATLAS_raw_data
 
 ## Run
 
+Run the complete MFA-ATLAS-MFA coupling:
+
 ```bash
 uv run atlas.py couple --model steel
 uv run atlas.py couple --model plastics
 ```
 
-Results are written to `data_out/`.
+`couple` runs MFA with `default,atlas_run1`, copies demand to the data pipeline, runs the ATLAS data pipeline, calibration, validation, and the ATLAS future model, transfers the resulting trade, then runs MFA
+with `default,atlas_run2`. Results are written to `data_out/`. The method is described in [TRANSIENCE](transience.md#coupling-with-the-atlas-trade-model).
+
+The ATLAS data pipeline builds the inputs of steel and plastics together, so it always needs the
+current MFA exports of both models. `couple` therefore runs the first MFA stage and copies the
+demand for both models, whichever model is coupled.
+
+Each stage can also be retried or run independently:
+
+```bash
+# Run the first MFA stage, for both models
+uv run atlas.py run-mfa --model steel --stage one
+uv run atlas.py run-mfa --model plastics --stage one
+
+# Copy the generated demand trajectories of both models to the ATLAS data pipeline
+uv run atlas.py copy-demands --model steel
+uv run atlas.py copy-demands --model plastics
+
+# Run the ATLAS data pipeline to generate trade flows
+uv run atlas.py preprocess
+uv run atlas.py calibrate --model steel
+uv run atlas.py validate --model steel
+uv run atlas.py future --model steel
+
+# Copy the generated trade flows back to REMIND-MFA
+uv run atlas.py copy-trade --model steel
+
+# Run the second MFA stage with the new trade flows
+uv run atlas.py run-mfa --model steel --stage two
+```
+
+`future` and `couple` accept a few options to control the ATLAS variant, source of the supply curves etc. See `uv run atlas.py future --help` for details. If you pass any of these options, you must also pass them to `copy-trade` so that the correct ATLAS cache is read.
+
+### Selecting the supply curve scenario
+
+The steel supply curves can be shifted by the production costs of FORECAST-Sites (see
+[TRANSIENCE](transience.md#selecting-the-forecast-sites-scenario-in-the-coupling) for the options).
+The scenario is set with `--grey-supply-source`, for example:
+
+```bash
+uv run atlas.py couple --model steel --grey-supply-source steel_iq-mic3_policy
+```
+
+or, for the ATLAS step only:
+
+```bash
+uv run atlas.py future --model steel --share-mode single-fossil --grey-supply-source steel_iq-mic3_policy
+uv run atlas.py copy-trade --model steel
+```
 
 ## For maintainers: creating the archives
 

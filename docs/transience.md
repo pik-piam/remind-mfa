@@ -13,48 +13,9 @@ Given the highly international nature of the basic material sectors, analysing t
 By default, trade is extrapolated from historical trade (`TradeExtrapolator`). Alternatively, it can be calculated by the ATLAS trade model, a price-sensitive Armington trade model that represents bilateral trade flows driven by projected regional demands from REMIND-MFA, preference shares calibrated to historical trade patterns, and supply cost curves for the raw material production.
 See the [ATLAS trade model](atlas/trade/index.md) and [ATLAS data pipeline](atlas/pipeline/index.md) documentation for details.
 
-Make sure you have `pixi` installed (e.g., `curl -fsSL https://pixi.sh/install.sh | sh`).
+For the setup and the commands to run the coupling, see [Running the ATLAS coupling](atlas_setup.md).
 
-Run the complete workflow with the MFA-ATLAS-MFA coupling:
-
-```bash
-uv run atlas.py couple --model steel
-```
-
-`couple` runs MFA with `default,atlas_run1`, copies demand to the data pipeline, runs the ATLAS data pipeline, calibration, validation, and the ATLAS future model, transfers the resulting trade, then runs MFA
-with `default,atlas_run2`.
-
-The ATLAS data pipeline builds the inputs of steel and plastics together, so it always needs the
-current MFA exports of both models. `couple` therefore runs the first MFA stage and copies the
-demand for both models, whichever model is coupled.
-
-Each stage can also be retried or run independently:
-
-```bash
-# Run the first MFA stage, for both models
-uv run atlas.py run-mfa --model steel --stage one
-uv run atlas.py run-mfa --model plastics --stage one
-
-# Copy the generated demand trajectories of both models to the ATLAS data pipeline
-uv run atlas.py copy-demands --model steel
-uv run atlas.py copy-demands --model plastics
-
-# Run the ATLAS data pipeline to generate trade flows
-uv run atlas.py preprocess
-uv run atlas.py calibrate
-uv run atlas.py validate
-uv run atlas.py future
-
-# Copy the generated trade flows back to REMIND-MFA
-uv run atlas.py copy-trade
-
-# Run the second MFA stage with the new trade flows
-uv run atlas.py run-mfa --model steel --stage two
-```
-
-Note: `future` and `couple` accept a few options to control the ATLAS variant, CO2 price, and PkBudg scenario. See `atlas.py future --help` for details. If you pass any of these options, you must also pass them to `copy-trade` so that the correct ATLAS cache is read.
-
-A few more details on the coupling:
+The coupling consists of the following steps:
 
 1. `uv run remind-mfa --config default --config atlas_run1 --model steel` writes the material
    demand of the traded product to `<export.path>/atlas/` (`steel_demand.csv` per region and year,
@@ -236,23 +197,10 @@ The supply curve scenario is set with `--grey-supply-source` of `couple` or `fut
 | `steel_iq-mic3_policy`   | shifted by the FORECAST-Sites policy scenario    |
 | `steel_iq`               | Steel-IQ curves without shift                    |
 
-For example:
-
-```bash
-uv run atlas.py couple --model steel --grey-supply-source steel_iq-mic3_policy
-```
-
-or, for the ATLAS step only:
-
-```bash
-uv run atlas.py future --model steel --share-mode single-fossil --grey-supply-source steel_iq-mic3_policy
-uv run atlas.py copy-trade --model steel
-```
+See [Running the ATLAS coupling](atlas_setup.md#selecting-the-supply-curve-scenario) for examples.
 
 `couple` uses `--share-mode single-fossil` by default and adds the grey-supply source to the run
-folder name of both MFA stages. The track `mic3_policy_notrend` is built by the pipeline but is not
-an option of `atlas.py`; it can be selected with `--grey-supply-source steel_iq-mic3_policy_notrend`
-of `ATLAS-Trade/run/run_future_scenarios.py`. `copy-trade` reads the latest ATLAS output of the
+folder name of both MFA stages. `copy-trade` reads the latest ATLAS output of the
 variant, which does not depend on the grey-supply source, so run `copy-trade` directly after
 `future` of the wanted source.
 

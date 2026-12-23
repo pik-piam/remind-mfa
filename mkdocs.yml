@@ -18,9 +18,10 @@ nav:
       - Steel MFA: steel.md
       - Cement MFA: cement.md
   - Applications:
-      - TRANSIENCE: transience.md
+      - TRANSIENCE:
+          - Overview and MIC3 coupling: transience.md
+          - Running the ATLAS coupling: atlas_setup.md
       - REMIND: remind.md
-      - Running the ATLAS coupling: atlas_setup.md
   - ATLAS trade model:
       - Overview: atlas/trade/index.md
       - User guide: atlas/trade/user_guide.md
