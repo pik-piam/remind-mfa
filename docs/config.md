@@ -32,7 +32,7 @@ The repository contains the following configuration files:
 | `default.toml` | Complete default configuration; should always be the first layer |
 | `ci.toml` | Headless runs for continuous integration: figures are exported as interactive HTML files instead of being shown |
 | `hpc.toml` | Headless runs on the PIK cluster: figures are saved as static images instead of being shown |
-| `mrindustry.toml` | Runs at country-level resolution until 2150 with export for the R package mrindustry |
+| `mrindustry.toml` | Runs SSP1 to SSP5 at country-level resolution until 2150 with export for the R package mrindustry |
 | `update_docs.toml` | Regenerates the automatically generated parts of this documentation |
 
 Other configuration files, e.g. `config/local.toml` for personal settings, are ignored by git.
@@ -75,6 +75,8 @@ Rules:
   `visualization.sankey.plotter_args.exclude_processes = [["sysenv"], []]`.
 - `--model` restricts the matrices to the given model. Matrices without a `model` key run the
   models given with `--model` (prompted for if missing).
+- `--scenario` replaces the scenarios of all matrices, and `--bundle-export/--no-bundle-export`
+  overrides the bundling described below.
 
 The outputs of all runs of a batch are bundled into one folder,
 `<export.path>/<prefix>_batch/<prefix>_<model>_<scenario>_<region_mapping>[_<suffix>]`.
@@ -96,7 +98,7 @@ The following table lists the settings common to all models with their types, de
 
 ## Scenario configuration
 
-The folder `config/scenarios` contains the scenario definitions. The scenario framework allows simple variation of input parameters. A set of scenario parameters is defined for all models in `common_definition.py` and for each model in `<model>_definition.py`. Their values are set in one CSV file per scenario, e.g. `SSP2.csv`. The scenario is selected with the configuration key `model_switches.scenario`. A scenario parameter only affects the future; anything that influences the historical years is a model assumption.
+The folder `config/scenarios` contains the scenario definitions. The scenario framework allows simple variation of input parameters. A set of scenario parameters is defined for all models in `common_definition.py` and for each model in `<model>_definition.py`. Their values are set in one CSV file per scenario, e.g. `SSP2.csv`. The scenario is selected with the configuration key `model_switches.scenario` or the command-line option `--scenario`, which can be repeated to run several scenarios. A scenario parameter only affects the future; anything that influences the historical years is a model assumption.
 
 Scenarios inherit from each other, as defined in `inheritance.csv`: all SSP scenarios inherit from `BASE`, which holds the default values and is not run directly, while the circular economy scenarios `SSP1_CE` and `SSP2_CE` inherit from `SSP1` and `SSP2`, respectively. A scenario file therefore only contains the parameters that differ from its parent. For example, `SSP1_CE` applies `BASE.csv`, then `SSP1.csv`, then `SSP1_CE.csv`.
 

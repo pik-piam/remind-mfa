@@ -18,3 +18,6 @@
 [plastics]
     [plastics.input]
         region_mapping = "eu21"
+
+[[batch_matrix]]
+model_switches.scenario = ["SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
