@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- [uv](https://docs.astral.sh/uv/) and [pixi](https://pixi.sh) 
+- [uv](https://docs.astral.sh/uv/) and [pixi](https://pixi.sh)
 - A GAMS license
 - Data:
   - the REMIND-MFA input archive `rev<version>_h12_<hash>_mfa.tgz`
