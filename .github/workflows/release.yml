@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    name: Create release
+    if: github.repository_owner == 'pik-piam'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
+    steps:
+    - name: Create GitHub App token
+      id: app-token
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ vars.REMIND_BOT_APP_CLIENT_ID }}
+        private-key: ${{ secrets.REMIND_BOT_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Run release-please
+      # Opens or updates the release PR. Once that PR is merged, it adds a tag and creates the GitHub release
+      uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      with:
+        token: ${{ steps.app-token.outputs.token }}

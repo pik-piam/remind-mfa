@@ -1,21 +1,31 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 authors:
-  - family-names: Duerrwaechter
+  - family-names: Dürrwächter
     given-names: Jakob
+    orcid: "https://orcid.org/0000-0001-8961-5340"
   - family-names: Weiss
     given-names: Bennet
+    orcid: "https://orcid.org/0009-0009-9859-9683"
   - family-names: Schweiger
     given-names: Leonie
+    orcid: "https://orcid.org/0009-0008-1259-7779"
   - family-names: Diez
     given-names: Tobias
+    orcid: "https://orcid.org/0000-0002-1407-7696"
   - family-names: Zhang
     given-names: Qianzhi
+    orcid: "https://orcid.org/0000-0001-5319-9859"
   - family-names: Hosak
     given-names: Merlin Jo
+    orcid: "https://orcid.org/0009-0005-7965-1846"
   - family-names: Dacie
     given-names: Sally
 title: "REMIND-MFA"
-version: 1.1.0
-date-released: 2026-12-22
+version: 1.1.0 # x-release-please-version
+date-released: 2026-12-22 # x-release-please-date
+# TODO: add the Zenodo concept DOI once the first release is archived:
+# doi: 10.5281/zenodo.XXXXXXX
 url: "https://github.com/pik-piam/remind-mfa"
+repository-code: "https://github.com/pik-piam/remind-mfa"
+license: GPL-3.0-only
