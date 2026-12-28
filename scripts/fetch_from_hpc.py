@@ -16,6 +16,7 @@ import glob
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import urllib.error
 import urllib.request
@@ -232,6 +233,33 @@ def read_sources(source_list: Path) -> list[str]:
         return parse_sources(source_file, str(source_list))
 
 
+def to_rsync_path(local_path: Path) -> str:
+    """Convert a local path into a form that rsync does not mistake for a remote location.
+
+    rsync reads `C:\\...` as host `C`. On Windows, the path is therefore converted with the
+    `cygpath` shipped next to the rsync binary (e.g. `/c/...` for MSYS, `/cygdrive/c/...`
+    for Cygwin).
+
+    Args:
+        local_path: Local file system path.
+
+    Returns:
+        The path as rsync should receive it.
+    """
+    if os.name != "nt":
+        return str(local_path)
+    cygpath_binary = "cygpath"
+    rsync_binary = shutil.which("rsync")
+    if rsync_binary is not None:
+        bundled_cygpath = Path(rsync_binary).with_name("cygpath.exe")
+        if bundled_cygpath.exists():
+            cygpath_binary = str(bundled_cygpath)
+    result = subprocess.run(
+        [cygpath_binary, "-u", str(local_path)], check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
 def copy_files(remote_files: list[str], destination_dir: Path, dry_run: bool) -> None:
     if not dry_run:
         destination_dir.mkdir(parents=True, exist_ok=True)
@@ -252,7 +280,7 @@ def copy_files(remote_files: list[str], destination_dir: Path, dry_run: bool) ->
         "--exclude",
         ".~lock.*#",
         *remote_files,
-        str(destination_dir),
+        to_rsync_path(destination_dir),
     ]
     subprocess.run(rsync_command, check=True)
 
@@ -265,7 +293,7 @@ def copy_sources(
     dry_run: bool,
 ) -> None:
     copy_files(
-        [f"{remote_host}:{source_repository}/{source}" for source in sources],
+        [f"{remote_host}:{source_repository.as_posix()}/{source}" for source in sources],
         destination_dir,
         dry_run,
     )
@@ -279,7 +307,7 @@ def verify_remote_sources(remote_host: str, sources: list[str], source_repositor
                 "ssh",
                 remote_host,
                 "find",
-                str(source_repository),
+                source_repository.as_posix(),
                 "-mindepth",
                 "1",
                 "-maxdepth",
