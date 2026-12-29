@@ -82,12 +82,16 @@ def build_snapshot(
             git("reset", "--quiet", "--soft", "HEAD~1", cwd=public)
 
     source_date = git("log", "-1", "--format=%cs", "FETCH_HEAD", cwd=public)
-    message = (
-        f"Snapshot ({source_date})\n\n"
-        f"Source-commit: {source_commit}\n"
-    )
+    message = f"Snapshot ({source_date})\n\n" f"Source-commit: {source_commit}\n"
     git(
-        *("-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "-c", "commit.gpgsign=false"),
+        *(
+            "-c",
+            f"user.name={BOT_NAME}",
+            "-c",
+            f"user.email={BOT_EMAIL}",
+            "-c",
+            "commit.gpgsign=false",
+        ),
         *("commit", "--quiet", "--allow-empty", "--file=-"),
         cwd=public,
         stdin=message,
@@ -101,12 +105,17 @@ def update_submodule(name: str, submodule: str) -> None:
     submodule_dir = PROJECT_ROOT / submodule
     git("fetch", "--quiet", PUBLIC_URL.format(name=name), PUBLIC_BRANCH, cwd=submodule_dir)
     git("checkout", "--quiet", "--detach", "FETCH_HEAD", cwd=submodule_dir)
-    typer.echo(f"  Submodule {submodule} now at {git('rev-parse', '--short', 'HEAD', cwd=submodule_dir)}")
+    typer.echo(
+        f"  Submodule {submodule} now at {git('rev-parse', '--short', 'HEAD', cwd=submodule_dir)}"
+    )
 
 
 def main(
     dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Build the snapshots, but neither push nor update submodules.")
+        bool,
+        typer.Option(
+            "--dry-run", help="Build the snapshots, but neither push nor update submodules."
+        ),
     ] = False,
     only: Annotated[
         list[str] | None, typer.Option(help=f"Only publish these repos: {', '.join(REPOS)}.")
