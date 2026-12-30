@@ -187,24 +187,12 @@ def get_steel_definition(cfg: SteelCfg, historical: bool) -> RemindMFADefinition
             description="Absolute standard deviation of final product lifetime",
         ),
         RemindMFAParameterDefinition(
-            name="end_use_split_low_inco", dim_letters=("u",),
-            description="End use shares in consumption for low gdp per capita"
+            name="end_use_split", dim_letters=("h", "r", "u"),
+            description="Historical end-use shares in steel consumption, from national statistics and a fit on GDP per capita"
         ),
         RemindMFAParameterDefinition(
-            name="end_use_split_medium_inco", dim_letters=("u",),
-            description="End use shares in consumption for medium gdp per capita"
-        ),
-        RemindMFAParameterDefinition(
-            name="end_use_split_high_inco", dim_letters=("u",),
-            description="End use shares in consumption for high gdp per capita"
-        ),
-        RemindMFAParameterDefinition(
-            name="end_use_split_gdppc_low", dim_letters=(),
-            description="Upper GDP per capita threshold for end_use_split_low_inco",
-        ),
-        RemindMFAParameterDefinition(
-            name="end_use_split_gdppc_high", dim_letters=(),
-            description="Lower GDP per capita threshold for end_use_split_high_inco",
+            name="end_use_split_limit", dim_letters=("u",),
+            description="End-use shares in steel consumption at high GDP per capita, from the fit on GDP per capita"
         ),
         RemindMFAParameterDefinition(
             name="forming_loss_rate", dim_letters=(),

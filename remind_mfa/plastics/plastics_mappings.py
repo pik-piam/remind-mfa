@@ -1,4 +1,4 @@
-from remind_mfa.common.common_mappings import CommonDisplayNames
+from remind_mfa.common.common_mappings import CommonDisplayNames, EndUseSectors
 
 
 class PlasticsDisplayNames(CommonDisplayNames):
@@ -35,4 +35,17 @@ class PlasticsDisplayNames(CommonDisplayNames):
         "exports": "Exports",
         "aux_recyclate_market": "Auxiliary recyclate trade",
         "aux_recl_feedstock_market": "Auxiliary recycled feedstock trade",
+    }
+
+
+class PlasticsEndUseSectors(EndUseSectors):
+    end_use_to_sector = {
+        "Buildings & Construction": "Construction",
+        "Transportation": "Transport",
+        "Industrial Machinery": "Machinery",
+        "Packaging": "Products",
+        "Electrical/Electronics": "Products",
+        "Consumer & Institutional": "Products",
+        "Textile sector": "Products",
+        "Others": "Products",
     }
